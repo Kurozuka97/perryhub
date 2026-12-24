@@ -46,25 +46,6 @@ function dequeue() {
   }
 }
 
-// More precise CF/bot challenge signatures — avoid broad keywords like 'cloudflare'
-const CF_SIGNATURES = [
-  'cf-browser-verification',
-  'cf_chl_opt',
-  '__cf_bm',
-  '_cf_chl',
-  'cf_chl_prog',
-  'jschl-answer',
-  'ddos-guard',
-  'x-bzg',                    // DDoS-Guard signature
-  'please enable javascript and cookies', // common bot page
-  'enable javascript to continue',
-]
-
-function isChallengePage(html: string): boolean {
-  const lower = html.toLowerCase()
-  return CF_SIGNATURES.some(sig => lower.includes(sig))
-}
-
 // Thresholds
 const TIMEOUT_MS = 10_000   // total timeout
 const SLOW_THRESHOLD_MS = 5_000  // mark as slow if response takes longer than this
@@ -93,7 +74,9 @@ export function checkSourceHealth(
     }
 
     try {
-      const proxyUrl = `/api/proxy?url=${encodeURIComponent(url)}`
+      // check=1 is a headers-only probe — the old full fetch downloaded an
+      // entire upstream page for every card that scrolled into view.
+      const proxyUrl = `/api/proxy?check=1&url=${encodeURIComponent(url)}`
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
 
@@ -118,11 +101,6 @@ export function checkSourceHealth(
       if (DEAD_CODES.has(proxyErrorCode)) return finish('dead')
 
       if (!res.ok) return finish('dead')
-
-      // Read body to detect challenge pages
-      const text = await res.text()
-
-      if (isChallengePage(text)) return finish('blocked')
 
       // Site responded but took a while
       if (elapsed > SLOW_THRESHOLD_MS) return finish('slow')

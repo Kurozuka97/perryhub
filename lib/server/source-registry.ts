@@ -65,32 +65,26 @@ export async function getAllowedProxyHosts(fetchImpl: typeof fetch = fetch): Pro
   }
 
   try {
-    // Fetch all repo URLs — each one is independent; partial failures are OK.
-    const payloads = await Promise.all(
-      Object.values(REPO_URLS).map(async (urls) => {
-        const sources: SourceEntry[] = []
-        for (const url of urls) {
-          try {
-            const response = await fetchImpl(url, {
-              redirect: 'follow',
-              signal: AbortSignal.timeout(5_000),
-            })
-            if (!response.ok) continue
-            const data = await response.json()
-            if (Array.isArray(data)) {
-              sources.push(...(data as SourceEntry[]))
-            }
-          } catch {
-            // One failed URL should never block the others
-          }
-        }
-        return sources
+    // Fetch all repo URLs in parallel — each one is independent; partial
+    // failures are OK. (Sequential fetching could exceed the serverless
+    // function timeout on cold starts.)
+    const allUrls = Object.values(REPO_URLS).flat()
+    const results = await Promise.allSettled(
+      allUrls.map(async (url) => {
+        const response = await fetchImpl(url, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(4_000),
+        })
+        if (!response.ok) return [] as SourceEntry[]
+        const data = await response.json()
+        return Array.isArray(data) ? (data as SourceEntry[]) : ([] as SourceEntry[])
       }),
     )
 
     const hosts = new Set<string>()
-    for (const payload of payloads) {
-      for (const host of collectHostnames(payload)) {
+    for (const result of results) {
+      if (result.status !== 'fulfilled') continue
+      for (const host of collectHostnames(result.value)) {
         hosts.add(host)
       }
     }

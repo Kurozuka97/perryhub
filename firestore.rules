@@ -7,35 +7,28 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // ── Perry Hub accounts ──────────────────────────────────────────────
-    // Password verification happens on the client against a per-account
-    // salted PBKDF2 hash (see hooks/useFirebase.ts). Because this project
-    // has no trusted server, a leaked read of this collection exposes
-    // offline-crackable verifiers — PBKDF2-SHA256 @ 150k iterations makes
-    // that impractical for weak-password audits only.
+    // Accounts are now backed by Firebase Authentication (Email/Password
+    // provider) using an internal address derived from the Perry Hub ID:
+    //   <perryId lowercase>@perryhub.app
+    // Firebase Auth itself verifies passwords; no password verifier or
+    // session token is ever stored in Firestore anymore.
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // ── Legacy Perry Hub accounts (read-only) ───────────────────────────
+    // Accounts created before the Firebase Auth migration still live here.
+    // The client may read its own legacy document (by exact ID, and only
+    // while signed in — anonymous sign-in is enough) to verify the old
+    // PBKDF2 verifier once and transparently upgrade to Firebase Auth.
+    // Nobody can create, overwrite, or delete these documents from a client,
+    // so an attacker can no longer swap in a password hash and take over an
+    // ID. The client never stores or trusts sessionToken anymore.
+    //
+    // Once every account has migrated, this block can be deleted entirely.
     match /artifacts/{appId}/perryaccounts/{perryId} {
       allow read: if isSignedIn();
-
-      allow create: if isSignedIn()
-        && request.resource.data.keys().hasOnly([
-             'passwordHash', 'salt', 'algorithm', 'iterations',
-             'sessionToken', 'sessionExpiry', 'createdAt', 'lastLoginAt'
-           ])
-        && request.resource.data.passwordHash is string
-        && request.resource.data.salt is string
-        && request.resource.data.algorithm == 'PBKDF2-SHA256';
-
-      // Only verifier/session fields may rotate — an attacker with write
-      // access cannot swap in their own password hash and take over the ID
-      // without also producing a valid salt/algorithm tuple, and the client
-      // requires a matching session token to restore a session.
-      allow update: if isSignedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-             'passwordHash', 'salt', 'algorithm', 'iterations',
-             'sessionToken', 'sessionExpiry', 'lastLoginAt'
-           ]);
-
-      allow delete: if false;
+      allow write: if false;
     }
 
     // ── Guest (anonymous) settings ──────────────────────────────────────
@@ -44,12 +37,11 @@ service cloud.firestore {
     }
 
     // ── Signed-in (Perry ID) settings ───────────────────────────────────
-    // Binding these to a verified session needs a trusted server (Cloud
-    // Functions). Until then, knowing the Perry ID + being signed in is
-    // the access gate — the client additionally verifies the session token
-    // against perryaccounts before restoring a session.
+    // Only the Firebase Auth account whose email is derived from this
+    // Perry ID (case-insensitively) can read or write the settings.
     match /artifacts/{appId}/perryusers/{perryId}/settings/{doc} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isSignedIn()
+        && authEmail() == perryId.lower() + '@perryhub.app';
     }
   }
 }

@@ -1,6 +1,5 @@
 'use client'
 import { Source, Tab } from '@/lib/types'
-import { motion } from 'framer-motion'
 import { useState, useEffect, useRef, memo } from 'react'
 import { checkSourceHealth, recheckSourceHealth, SourceHealthStatus } from '@/lib/source-health'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
@@ -13,6 +12,9 @@ interface Props {
   onBookmark?: (source: Source) => void
   bookmarked?: boolean
 }
+
+const mono = 'var(--font-mono), monospace'
+const display = 'var(--font-display), sans-serif'
 
 const BADGE: Record<SourceHealthStatus, { dot: string; text: string; label: string }> = {
   checking: { dot: '#3b82f6', text: '#6ababa', label: 'Checking…' },
@@ -35,7 +37,7 @@ function HealthBadge({ status, onRecheck }: { status: SourceHealthStatus; onRech
         }}
       />
       <span aria-live="polite" style={{
-        fontFamily: 'JetBrains Mono, monospace',
+        fontFamily: mono,
         fontSize: 10,
         color: b.text,
         textTransform: 'uppercase',
@@ -45,11 +47,12 @@ function HealthBadge({ status, onRecheck }: { status: SourceHealthStatus; onRech
       </span>
       {status !== 'checking' && (
         <button
+          type="button"
           onClick={(e) => { e.stopPropagation(); onRecheck() }}
           aria-label={`Recheck ${b.label} source`}
-          className="opacity-40 hover:opacity-100 transition-opacity ml-1 bg-transparent border-0 p-0 leading-none cursor-pointer"
+          className="opacity-60 hover:opacity-100 transition-opacity ml-1 -my-2 -mr-2 p-2 bg-transparent border-0 leading-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
         >
-          <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke={b.text} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={b.text} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M23 4v6h-6"/>
             <path d="M1 20v-6h6"/>
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
@@ -102,37 +105,44 @@ function SourceCard({ source, index, tab, onSelect, onBookmark, bookmarked }: Pr
     ? `https://raw.githubusercontent.com/keiyoushi/extensions/repo/icon/${source.pkg}.png`
     : null
 
+  // Plain div + CSS animation: a 150-card grid used to mount 150 Framer
+  // Motion components with staggered JS animations, which janked older phones.
   return (
-    <motion.div
+    <div
       ref={rootRef}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, delay: Math.min(index * 0.02, 0.4) }}
-      className="group relative rounded overflow-hidden bg-[#0a1a1b] border border-[rgba(0,201,201,0.07)] hover:border-[rgba(0,201,201,0.3)] hover:bg-[#0d2022] transition-colors"
+      className="animate-rise group relative rounded overflow-hidden bg-[#0a1a1b] border border-[rgba(0,201,201,0.07)] hover:border-[rgba(0,201,201,0.3)] hover:bg-[#0d2022] transition-colors"
+      style={{ animationDuration: '0.2s', animationDelay: `${Math.min(index * 0.02, 0.4)}s` }}
     >
-      {/* Bookmark — top right */}
+      {/* Bookmark — 44px touch target, visual chip stays compact */}
       {onBookmark && (
         <button
+          type="button"
           onClick={(e) => { e.stopPropagation(); onBookmark(source) }}
           aria-label={bookmarked ? `Remove ${name} from bookmarks` : `Add ${name} to bookmarks`}
           aria-pressed={bookmarked}
-          className="absolute top-2 right-2 z-10 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-          style={{
-            width: 24, height: 24,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: bookmarked ? 'rgba(0,201,201,0.2)' : 'rgba(0,0,0,0.5)',
-            border: `1px solid ${bookmarked ? 'rgba(0,201,201,0.6)' : 'rgba(255,255,255,0.12)'}`,
-            borderRadius: 4,
-          }}
+          className="absolute top-0 right-0 z-10 flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+          style={{ width: 44, height: 44 }}
         >
-          <svg width="10" height="10" viewBox="0 0 24 24" fill={bookmarked ? '#00c9c9' : 'none'} stroke={bookmarked ? '#00c9c9' : '#8a9a9a'} strokeWidth="2" aria-hidden="true">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-          </svg>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 26, height: 26,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: bookmarked ? 'rgba(0,201,201,0.2)' : 'rgba(0,0,0,0.5)',
+              border: `1px solid ${bookmarked ? 'rgba(0,201,201,0.6)' : 'rgba(255,255,255,0.12)'}`,
+              borderRadius: 5,
+            }}
+          >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill={bookmarked ? '#00c9c9' : 'none'} stroke={bookmarked ? '#00c9c9' : '#8a9a9a'} strokeWidth="2" aria-hidden="true">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
         </button>
       )}
 
       <button
-        className="w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] outline-offset-[-2px]"
+        type="button"
+        className="w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] outline-offset-[-2px] bg-transparent border-0 cursor-pointer"
         onClick={() => onSelect(url, name)}
       >
         <div className="p-4">
@@ -144,6 +154,8 @@ function SourceCard({ source, index, tab, onSelect, onBookmark, bookmarked }: Pr
                 alt=""
                 width={36}
                 height={36}
+                loading="lazy"
+                decoding="async"
                 onError={() => setImgError(true)}
                 style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
               />
@@ -152,7 +164,7 @@ function SourceCard({ source, index, tab, onSelect, onBookmark, bookmarked }: Pr
                 width: 36, height: 36, borderRadius: 8, flexShrink: 0,
                 background: 'rgba(0,201,201,0.12)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: 'Bebas Neue, sans-serif', fontSize: 18, color: '#00c9c9',
+                fontFamily: display, fontSize: 18, color: '#00c9c9',
               }} aria-hidden="true">
                 {name.charAt(0)}
               </div>
@@ -165,7 +177,7 @@ function SourceCard({ source, index, tab, onSelect, onBookmark, bookmarked }: Pr
           </div>
 
           {/* Domain */}
-          <p className="truncate" style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: '#a0c4c4', marginBottom: health ? 0 : 12 }}>
+          <p className="truncate" style={{ fontFamily: mono, fontSize: 10, color: '#a0c4c4', marginBottom: health ? 0 : 12 }}>
             {domain}
           </p>
 
@@ -177,12 +189,12 @@ function SourceCard({ source, index, tab, onSelect, onBookmark, bookmarked }: Pr
 
           {/* Meta — lang left, 18+ right */}
           <div className="flex items-center justify-between" style={{ marginTop: 8 }}>
-            <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: '#a0c4c4', textTransform: 'uppercase', letterSpacing: 1 }}>
+            <span style={{ fontFamily: mono, fontSize: 10, color: '#a0c4c4', textTransform: 'uppercase', letterSpacing: 1 }}>
               {source.lang || 'N/A'}
             </span>
             {source.nsfw ? (
               <span style={{
-                fontFamily: 'JetBrains Mono, monospace', fontSize: 9,
+                fontFamily: mono, fontSize: 9,
                 padding: '2px 5px', background: 'rgba(255,140,66,0.15)',
                 color: '#ff8c42', borderRadius: 3, border: '1px solid rgba(255,140,66,0.3)',
                 textTransform: 'uppercase', letterSpacing: 0.5,
@@ -193,7 +205,7 @@ function SourceCard({ source, index, tab, onSelect, onBookmark, bookmarked }: Pr
           </div>
         </div>
       </button>
-    </motion.div>
+    </div>
   )
 }
 

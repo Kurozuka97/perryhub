@@ -15,32 +15,40 @@ export const runtime = 'nodejs'
 const ALLOWED_DNS_PROVIDERS = new Set(DNS_OPTIONS.map((option) => option.value))
 
 // Best-effort in-memory rate limiting (per serverless instance).
+// Mobile carriers put many users behind one CGNAT IP, so the budget is
+// generous and headers-only health probes (check=1) get their own bucket
+// instead of eating the page-load budget.
 const RATE_WINDOW_MS = 60_000
-const RATE_MAX_REQUESTS = 240
+const RATE_MAX_REQUESTS = 600
+const RATE_MAX_PROBES = 600
 const RATE_BUCKETS_MAX = 10_000
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>()
 
-function allowRequest(key: string): boolean {
+function allowRequest(key: string, maxRequests: number): boolean {
+  if (rateBuckets.size >= RATE_BUCKETS_MAX && !rateBuckets.has(key)) {
+    pruneBuckets(Date.now())
+  }
   const now = Date.now()
   let bucket = rateBuckets.get(key)
 
   if (!bucket || now >= bucket.resetAt) {
-    if (rateBuckets.size >= RATE_BUCKETS_MAX) {
-      for (const [staleKey, stale] of rateBuckets) {
-        if (now >= stale.resetAt) rateBuckets.delete(staleKey)
-      }
-      if (rateBuckets.size >= RATE_BUCKETS_MAX) {
-        const oldest = rateBuckets.keys().next().value
-        if (oldest !== undefined) rateBuckets.delete(oldest)
-      }
-    }
     bucket = { count: 0, resetAt: now + RATE_WINDOW_MS }
     rateBuckets.set(key, bucket)
   }
 
   bucket.count += 1
-  return bucket.count <= RATE_MAX_REQUESTS
+  return bucket.count <= maxRequests
+}
+
+function pruneBuckets(now: number): void {
+  for (const [staleKey, stale] of rateBuckets) {
+    if (now >= stale.resetAt) rateBuckets.delete(staleKey)
+  }
+  if (rateBuckets.size >= RATE_BUCKETS_MAX) {
+    const oldest = rateBuckets.keys().next().value
+    if (oldest !== undefined) rateBuckets.delete(oldest)
+  }
 }
 
 /** Per-hop DNS validation — every resolved address must be public. */
@@ -85,7 +93,8 @@ export async function GET(req: NextRequest) {
   const url = req.nextUrl.searchParams.get('url')
   const dnsProvider = req.nextUrl.searchParams.get('dns') || undefined
 
-  if (!allowRequest(clientKey(req))) {
+  const isProbe = req.nextUrl.searchParams.get('check') === '1'
+  if (!allowRequest(`${isProbe ? 'probe' : 'page'}:${clientKey(req)}`, isProbe ? RATE_MAX_PROBES : RATE_MAX_REQUESTS)) {
     return errorResponse(
       new ProxyRequestError(429, 'RATE_LIMITED', 'Too many proxy requests. Try again shortly.'),
     )

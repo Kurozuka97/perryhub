@@ -1,30 +1,44 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { Tab, Source, REPO_URLS, REPO_TABS } from '@/lib/types'
-import { getValidSourceUrl } from '@/lib/source-utils'
-import { readSessionCache, writeSessionCache } from '@/lib/session-cache'
+import { normalizeSources } from '@/lib/source-utils'
+import { readCache, writeCache } from '@/lib/idb-cache'
 
 type RepoData = Record<Tab, Source[]>
 
-const CACHE_KEY = 'repos_cache'
+const CACHE_KEY = 'repos_cache_v1'
 const CACHE_TTL = 1000 * 60 * 60 // 1 hour
 
 const EMPTY_REPOS: RepoData = { manga: [], anime: [], alternative: [] }
 
-/** Validates and deduplicates a merged source list (first URL wins). */
-function normalizeSources(sources: Source[]): Source[] {
-  const seen = new Set<string>()
-  const output: Source[] = []
-
-  for (const source of sources) {
-    if (!source || typeof source.name !== 'string') continue
-    const url = getValidSourceUrl(source)
-    if (!url || seen.has(url)) continue
-    seen.add(url)
-    output.push(source)
+function normalizeRepoData(input: Partial<RepoData> | null | undefined): RepoData {
+  const data = {} as RepoData
+  for (const tab of REPO_TABS) {
+    data[tab] = normalizeSources(Array.isArray(input?.[tab]) ? input![tab]! : [])
   }
+  return data
+}
 
-  return output
+/** Legacy direct-from-GitHub fallback if the /api/repos aggregate is down. */
+async function fetchDirect(): Promise<RepoData> {
+  const entries = await Promise.all(
+    REPO_TABS.map(async (tab) => {
+      const results = await Promise.allSettled(
+        (REPO_URLS[tab] || []).map(async (url) => {
+          const res = await fetch(url)
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const data = await res.json()
+          if (!Array.isArray(data)) throw new Error('Repo payload is not an array')
+          return data as Source[]
+        }),
+      )
+      const merged = results
+        .filter((r): r is PromiseFulfilledResult<Source[]> => r.status === 'fulfilled')
+        .flatMap((r) => r.value)
+      return [tab, normalizeSources(merged)] as [Tab, Source[]]
+    }),
+  )
+  return Object.fromEntries(entries) as RepoData
 }
 
 export function useRepos() {
@@ -36,41 +50,34 @@ export function useRepos() {
     const controller = new AbortController()
 
     async function fetchAll() {
-      const cached = readSessionCache<RepoData>(CACHE_KEY, CACHE_TTL)
-      if (cached) {
-        setRepos(cached)
+      const cached = await readCache<RepoData>(CACHE_KEY, CACHE_TTL)
+      if (cached && !cancelled) {
+        setRepos(normalizeRepoData(cached))
         setLoading(false)
         return
       }
 
-      const entries = await Promise.all(
-        (Object.entries(REPO_URLS) as [Tab, string[]][]).map(async ([key, urls]) => {
-          const results = await Promise.allSettled(
-            urls.map((url) =>
-              fetch(url, { signal: controller.signal }).then(async (res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                const data = await res.json()
-                if (!Array.isArray(data)) throw new Error('Repo payload is not an array')
-                return data as Source[]
-              }),
-            ),
-          )
-          const merged = results
-            .filter((r): r is PromiseFulfilledResult<Source[]> => r.status === 'fulfilled')
-            .flatMap((r) => r.value)
-          return [key, normalizeSources(merged)] as [Tab, Source[]]
-        }),
-      )
-
-      if (cancelled) return
-
-      const data = Object.fromEntries(entries) as RepoData
-      for (const tab of REPO_TABS) {
-        if (!data[tab]) data[tab] = []
+      try {
+        const res = await fetch('/api/repos', { signal: controller.signal })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const raw = (await res.json()) as Partial<RepoData>
+        const data = normalizeRepoData(raw)
+        if (cancelled) return
+        writeCache(CACHE_KEY, data)
+        setRepos(data)
+      } catch {
+        if (cancelled) return
+        try {
+          const data = await fetchDirect()
+          if (cancelled) return
+          writeCache(CACHE_KEY, data)
+          setRepos(data)
+        } catch {
+          // Both paths failed — leave the empty list; next visit retries.
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-      writeSessionCache(CACHE_KEY, data)
-      setRepos(data)
-      setLoading(false)
     }
 
     fetchAll()

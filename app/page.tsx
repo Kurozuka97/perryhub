@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic'
 import { MotionConfig } from 'framer-motion'
 import Navbar from '@/components/Navbar'
 import HomeScreen from '@/components/HomeScreen'
+import MobileTabBar from '@/components/MobileTabBar'
 import AuthScreen from '@/components/AuthScreen'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
@@ -17,8 +18,14 @@ const VaultModal = dynamic(() => import('@/components/VaultModal'))
 const SettingsPanel = dynamic(() => import('@/components/SettingsPanel'))
 
 const EMBED_UNSUPPORTED_CODE = 'UPSTREAM_EMBED_UNSUPPORTED'
+// The proxy pre-check is silent; never let a hung probe stall opening a source
+// on a slow cellular connection — fall back to a direct frame after this.
+const PRECHECK_TIMEOUT_MS = 8_000
 
 type SourceStatus = 'idle' | 'loading' | 'live' | 'error'
+
+const mono = 'var(--font-mono), monospace'
+const display = 'var(--font-display), sans-serif'
 
 function dnsQuery(dnsProvider: string): string {
   return dnsProvider && dnsProvider !== 'none'
@@ -86,6 +93,7 @@ export default function Home() {
         // Silent proxy pre-check — only reads headers, never shows anything to the user
         const controller = new AbortController()
         proxyCheckControllerRef.current = controller
+        const timeoutId = window.setTimeout(() => controller.abort(), PRECHECK_TIMEOUT_MS)
         try {
           let errorCode = ''
           let errorMessage = ''
@@ -113,6 +121,7 @@ export default function Home() {
         } catch {
           direct = true
         } finally {
+          window.clearTimeout(timeoutId)
           proxyCheckControllerRef.current = null
         }
       } else {
@@ -140,6 +149,8 @@ export default function Home() {
   )
 
   const handleHome = useCallback(() => {
+    proxyCheckControllerRef.current?.abort()
+    proxyCheckControllerRef.current = null
     setIframeSrc('')
     setFrameUrl('')
     setRawUrl('')
@@ -247,8 +258,8 @@ export default function Home() {
 
   if (authMode === 'loading') {
     return (
-      <div className="fixed inset-0 flex items-center justify-center" style={{ background: '#060d0e' }}>
-        <div style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 24, letterSpacing: 4, color: '#4a9090' }}>
+      <div className="h-dvh fixed inset-0 flex items-center justify-center" style={{ background: '#060d0e' }}>
+        <div style={{ fontFamily: display, fontSize: 24, letterSpacing: 4, color: '#4a9090' }}>
           PERRY HUB
         </div>
       </div>
@@ -267,7 +278,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="h-screen flex flex-col overflow-hidden">
+      <div className="h-dvh flex flex-col overflow-hidden">
         <Navbar
           onOpenVault={openVault}
           onOpenVaultTab={handleOpenVaultTab}
@@ -316,7 +327,7 @@ export default function Home() {
                   >
                     <h2
                       className="mb-3"
-                      style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 30, letterSpacing: 2, color: '#e8f5f5' }}
+                      style={{ fontFamily: display, fontSize: 30, letterSpacing: 2, color: '#e8f5f5' }}
                     >
                       Embedded View Unavailable
                     </h2>
@@ -325,16 +336,17 @@ export default function Home() {
                     </p>
                     <div className="flex flex-wrap gap-3">
                       <button
+                        type="button"
                         onClick={() => {
                           const urlToOpen = isPublicHttpUrl(rawUrl) ? rawUrl : frameUrl
                           openExternal(urlToOpen)
                         }}
-                        className="px-4 py-2 rounded transition-colors hover:bg-[rgba(0,201,201,0.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+                        className="min-h-[44px] px-4 py-2 rounded transition-colors hover:bg-[rgba(0,201,201,0.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
                         style={{
                           background: 'rgba(0,201,201,0.12)',
                           border: '1px solid rgba(0,201,201,0.28)',
                           color: '#00c9c9',
-                          fontFamily: 'JetBrains Mono, monospace',
+                          fontFamily: mono,
                           fontSize: 11,
                           letterSpacing: 1,
                           textTransform: 'uppercase',
@@ -343,13 +355,14 @@ export default function Home() {
                         Open in Tab
                       </button>
                       <button
+                        type="button"
                         onClick={dismissIssue}
-                        className="px-4 py-2 rounded transition-colors hover:bg-[rgba(232,245,245,0.08)] hover:text-[rgba(232,245,245,0.9)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+                        className="min-h-[44px] px-4 py-2 rounded transition-colors hover:bg-[rgba(232,245,245,0.08)] hover:text-[rgba(232,245,245,0.9)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
                         style={{
                           background: 'transparent',
                           border: '1px solid rgba(255,255,255,0.12)',
                           color: 'rgba(232,245,245,0.6)',
-                          fontFamily: 'JetBrains Mono, monospace',
+                          fontFamily: mono,
                           fontSize: 11,
                           letterSpacing: 1,
                           textTransform: 'uppercase',
@@ -363,15 +376,19 @@ export default function Home() {
               ) : null}
             </>
           ) : (
-            <HomeScreen
-              onOpenVault={openVault}
-              mangaSources={repos.manga}
-              onOpenVaultTab={handleOpenVaultTab}
-              animeSources={repos.anime}
-              altSources={repos.alternative}
-              onSelect={handleSelect}
-              recents={settings.recents || []}
-            />
+            <>
+              <HomeScreen
+                onOpenVault={openVault}
+                mangaSources={repos.manga}
+                onOpenVaultTab={handleOpenVaultTab}
+                animeSources={repos.anime}
+                altSources={repos.alternative}
+                onSelect={handleSelect}
+                recents={settings.recents || []}
+              />
+              {/* Bottom navigation — hidden while a source is embedded */}
+              <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} />
+            </>
           )}
         </main>
 

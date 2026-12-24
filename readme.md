@@ -2,21 +2,35 @@
 
 ---
 
+## iOS / Safari & PWA
+
+Perry Hub is built mobile-first for iPhone (iOS Safari and installed home-screen PWA):
+
+- **Safe areas & dynamic viewport** — `viewport-fit=cover`, `100dvh` shell height, and `env(safe-area-inset-*)` padding on the navbar, bottom tab bar, sheets, player, and auth screen.
+- **No input zoom** — form fields are forced to 16px on phones so iOS Safari never zooms the page on focus; inputs carry proper `autocomplete` / `enterKeyHint` attributes.
+- **Touch targets** — interactive controls are at least 44×44pt; `touch-action: manipulation` removes tap delay; hover styles only apply on devices that actually hover (`hoverOnlyWhenSupported`).
+- **Self-hosted fonts** — Bebas Neue, Outfit and JetBrains Mono are bundled via `next/font` (no blocking Google Fonts `@import`).
+- **Resilient storage** — all `localStorage` / `sessionStorage` access goes through `lib/storage.ts` with an in-memory fallback, so Safari's "Block All Cookies", Private Relay edge cases, or Lockdown Mode can't crash the app or trap it on the splash screen.
+- **Installable PWA** — `app/manifest.ts`, generated PNG icons, Apple web-app meta tags, and a production-only service worker (`public/sw.js`) with an offline fallback page (`public/offline.html`).
+- **Native HLS first** — `IPTVPlayer` uses the browser's built-in HLS support on Safari/iOS (preserving AirPlay/PiP) and only falls back to hls.js elsewhere. `http://` streams are rejected on HTTPS pages with a clear error.
+
+### Mobile navigation
+
+Phones get a bottom tab bar (Home, Manga, Anime, Alt, IPTV) hidden while a source is embedded, a full-screen Vault, bottom-sheet Settings, and bottom-sheet `Picker` controls instead of native `<select>` menus. Desktop keeps the top navigation and dropdown settings panel.
+
+---
+
 ## IPTV
 
-`hooks/useIPTV.ts` fetches and merges multiple M3U playlists in parallel. If one source fails, the rest continue loading. Duplicate channels are removed automatically by stream URL.
+`app/api/iptv/route.ts` fetches and merges every playlist in `lib/iptv-sources.ts` on the server (in parallel, 1-hour in-memory cache, CDN cache headers) and returns one deduplicated channel list to `/api/iptv`. `hooks/useIPTV.ts` caches the result in IndexedDB (1-hour TTL, `sessionStorage` fallback) and falls back to direct client fetching only if the API route is unreachable.
 
 ### Default Sources
 
-| ID | Label | Notes |
-|----|-------|-------|
-| `iptv-org` | IPTV-Org (Global) | 8000+ channels worldwide |
-| `free-tv` | Free-TV (HD Only) | Quality controlled, verified HD streams |
-| `pluto-tv` | Pluto TV | Free ad-supported movies & entertainment |
+All playlists live in `lib/iptv-sources.ts` (`UNIQUE_IPTV_SOURCES`), including IPTV-Org, Free-TV, Pluto TV, Samsung TV Plus, Plex, Roku, apsattv bundles (Vizio, Xiaomi, DistroTV, Local Now, LG, Tablo, Fire TV, Redbox, Xumo) and IPTV-Org category playlists (news, sports, movies, music, documentary, entertainment).
 
 ### Adding a Source
 
-Open `hooks/useIPTV.ts` and append to the `SOURCES` array:
+Open `lib/iptv-sources.ts` and append to `IPTV_SOURCES`:
 
 ```typescript
 {
@@ -26,22 +40,17 @@ Open `hooks/useIPTV.ts` and append to the `SOURCES` array:
 }
 ```
 
-> URL must point directly to a `.m3u` or `.m3u8` file with CORS headers enabled.  
-> GitHub raw links and GitHub Pages are supported out of the box.
+> The parser (`lib/m3u.ts`) handles CRLF line endings and `#EXTVLCOPT` / `#KODIPROP` directives between `#EXTINF` and the stream URL. Only `http(s)` stream URLs are kept.
 
 ---
 
 ## Repo Sources
 
-`lib/types.ts` defines source URLs for each content tab under `REPO_URLS`. All URLs per tab are fetched in parallel and merged automatically. If a URL fails, the rest still load.
+`lib/types.ts` defines source URLs for each content tab under `REPO_URLS`. `app/api/repos/route.ts` fetches all URLs in parallel, validates/deduplicates them, caches the merged result for 1 hour in memory and at the CDN (`s-maxage=3600, stale-while-revalidate`), and serves it from `/api/repos`. `hooks/useRepos.ts` caches that payload in IndexedDB for 1 hour and falls back to direct GitHub fetching if the route is unavailable — the browser no longer makes 19 separate GitHub requests (and 21 playlist requests) on every page load.
 
 ### Default Sources
 
-| Tab | URL |
-|-----|-----|
-| `manga` | `Kurozuka97/Anime-Repo` → `Manga.json` |
-| `anime` | `Kurozuka97/Anime-Repo` → `Anime.json` |
-| `alternative` | `Kurozuka97/Anime-Repo` → `Alternative.json` |
+See `REPO_URLS` in `lib/types.ts` — manga, anime and alternative groups.
 
 ### Adding a Source
 
@@ -50,15 +59,10 @@ Open `lib/types.ts` and append a URL to the relevant tab array:
 ```typescript
 export const REPO_URLS: Record<Tab, string[]> = {
   manga: [
-    'https://raw.githubusercontent.com/Kurozuka97/Anime-Repo/refs/heads/main/Manga.json',
+    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json',
     'https://example.com/manga-extra.json', // ← new source
   ],
-  anime: [
-    'https://raw.githubusercontent.com/Kurozuka97/Anime-Repo/refs/heads/main/Anime.json',
-  ],
-  alternative: [
-    'https://raw.githubusercontent.com/Kurozuka97/Anime-Repo/refs/heads/main/Alternative.json',
-  ],
+  // ...
 }
 ```
 
@@ -71,7 +75,8 @@ export const REPO_URLS: Record<Tab, string[]> = {
 ```bash
 npm install
 npm run dev        # local dev server
-npm run verify     # typecheck + lint + tests + build (CI parity)
+npm run verify     # typecheck + lint + tests
+npm run build      # production build
 ```
 
 | Script | Purpose |
@@ -81,7 +86,7 @@ npm run verify     # typecheck + lint + tests + build (CI parity)
 | `npm test` | Node's built-in test runner (`tests/*.test.ts`) |
 | `npm run build` | Production build |
 
-CI runs the same checks on every push (`.github/workflows/ci.yml`).
+CI runs the same checks plus the production build on every push (`.github/workflows/ci.yml`).
 
 ---
 
@@ -94,11 +99,11 @@ All embedded content is served through `GET /api/proxy` (`lib/server/proxy.ts`),
 - **Response limits** — 8MB body cap and upstream request timeout.
 - **Sandboxing** — proxied HTML is delivered with a `sandbox` CSP (no `allow-same-origin`), so upstream scripts can never read Perry Hub state. Non-HTML responses get a strict `sandbox` header.
 - **Document allowlist** — HTML/XHTML/SVG/XML bodies are only served for hosts discovered in our source registries; playlists and JSON pass through so stream health checks keep working.
-- **Rate limiting** — per-IP request budget on the proxy route.
+- **Rate limiting** — per-IP request budget on the proxy route (generous enough for carrier CGNAT; headers-only `?check=1` probes use a separate bucket from page loads).
 
-Client-side, `lib/net.ts` reuses the same address validation for “Open in Tab” and source URL hygiene.
+Client-side, `lib/net.ts` reuses the same address validation for "Open in Tab" and source URL hygiene.
 
-> `?check=1` requests a headers-only health probe (no body download) — used by source/channel status checks.
+> `?check=1` requests a headers-only health probe (no body download) — used by source/channel status checks. Source health checks now use `?check=1`, so scrolling the Anime tab no longer downloads full upstream pages.
 
 ### Working around sources that refuse embedding
 
@@ -107,19 +112,51 @@ Proxied pages run in a sandboxed opaque origin, which some sites treat as broken
 - **Storage shims** — `localStorage`/`sessionStorage`/cookies fall back to in-memory implementations when the opaque origin blocks them (storage resets on hard navigation; IndexedDB is not shimmed).
 - **Navigation containment** — user clicks, GET form submissions, and `pushState` are rewritten back through the proxy so the frame never lands on the real origin (which would render blank behind `X-Frame-Options`). `_blank` links and `POST` forms intentionally escape (POST isn't proxied).
 - **Refusal detection** — a scanner looks for explicit "open in external browser" interstitials and, after a failed WebSocket handshake (WebSockets can't be proxied serverless), connection-failure copy; either posts a message to the parent shell.
-- **Direct-first fallback** — proxy pre-check failures for TLS/connection/fetch errors load the raw URL in the frame directly; a hung direct frame gets the overlay after 8s.
+- **Direct-first fallback** — proxy pre-check failures for TLS/connection/fetch errors load the raw URL in the frame directly; a hung direct frame gets the overlay after 8s. The pre-check itself has an 8s client timeout so a slow probe never stalls opening a source.
 
 When a refusal is detected (or the page is genuinely unreachable), a dismissible overlay offers **Open in Tab** — a real tab has no sandbox, no same-origin policy, and full WebSockets.
+
+> **Note for iOS:** third-party sites that send `X-Frame-Options: DENY` or restrictive `frame-ancestors` cannot be embedded by Safari even through the proxy's sandboxed document (the proxy rewrites/strips headers where possible, but cookies/login-gated sites and some anti-bot pages still refuse). When that happens the overlay's **Open in Tab** button (and the navbar's Open in Tab icon) is the reliable path — Safari opens it in a real tab with full functionality.
 
 ---
 
 ## Accounts (optional)
 
-Perry Hub works as a guest. Creating a Perry Hub ID syncs bookmarks and settings via Firebase:
+Perry Hub works as a guest. Creating a Perry Hub ID syncs bookmarks and settings via Firebase.
 
-- Passwords are stored as **PBKDF2-SHA256** (150k iterations) with a per-account random salt; legacy static-salt hashes are upgraded on next login.
-- Sessions use a random token that must match the account document and expire; login attempts are throttled.
-- `firestore.rules` locks `perryaccounts/{id}` and user settings docs to their owners.
+### Firebase Authentication (Email/Password)
+
+Accounts are backed by **Firebase Authentication** using the Email/Password provider, with an internal email derived from the Perry Hub ID:
+
+```
+<perryId lowercase>@perryhub.app
+```
+
+- Passwords are verified by Firebase Auth — no password hash, salt, or session token is stored in Firestore.
+- The password only ever lives in Firebase Auth; the Perry ID is the public handle.
+- `perryusers/{perryId}/settings/*` is readable/writable **only** by the Firebase Auth account whose email matches `perryId.lower() + '@perryhub.app'`. Guest settings remain scoped to the anonymous UID.
+- Guests still use Firebase anonymous auth, with a 5-second boot fallback so a blocked/stalled auth init can never trap the app on the splash screen.
+
+### ⚠️ One-time Firebase Console setup (required)
+
+Before deploying this version:
+
+1. **Firebase Console → Authentication → Sign-in method → Enable "Email/Password"** (do not enable Email link). Without this, sign-up and login fail with `auth/operation-not-allowed` (the UI shows "Sign-in is not configured on this project yet").
+2. **Deploy the updated Firestore rules** (`firestore.rules`):
+   ```bash
+   firebase deploy --only firestore:rules
+   ```
+   The old rules allowed any signed-in user to read every `perryaccounts` document (including `sessionToken`) and overwrite `passwordHash` — a full account-takeover hole. The new rules make `perryaccounts` **read-only** and restrict `perryusers` settings to the matching Firebase Auth email.
+
+### Legacy account migration
+
+Existing accounts created before this update still have documents in `artifacts/perry-hub-v2/perryaccounts/{perryId}`:
+
+- On login, if Firebase Auth rejects the credentials, the client reads the legacy verifier (read-only), verifies the old PBKDF2 password locally, and transparently creates the Firebase Auth account with a derived internal password. The user keeps their original Perry Hub ID and password and does not need to do anything.
+- Settings stored under a mixed-case legacy Perry ID path are copied to the canonical lowercase path during migration.
+- New registrations check that the ID isn't already an un-migrated legacy account so a new user can never inherit an old account's settings.
+- Legacy `perryaccounts` documents are never written to from the client anymore. Once all users have logged in at least once, the `perryaccounts` rule block can be removed and the documents deleted in the Firebase Console.
+- Legacy passwords shorter than 6 characters still migrate (they sign in via an internal password that satisfies Firebase's minimum); only new registrations enforce 6+ characters.
 
 ---
 
@@ -127,6 +164,8 @@ Perry Hub works as a guest. Creating a Perry Hub ID syncs bookmarks and settings
 
 - All repo/playlist fetches use `Promise.allSettled` — partial failures do not block the UI
 - IPTV channels are deduplicated by stream URL across all sources
-- Repo sources are merged per tab and deduplicated by `baseUrl`
-- Source health checks only run for cards scrolled into view
+- Repo sources are merged per tab and deduplicated by URL
+- Source health checks only run for cards scrolled into view and send headers-only probes (`?check=1`)
+- Repo index and IPTV channel data are cached in IndexedDB with a 1-hour TTL and refreshed via `/api/repos` / `/api/iptv`
+- Firestore uses persistent local caching (offline-capable) plus a local settings snapshot cache; all storage access degrades gracefully when Safari blocks storage
 - `scripts/audit-sources.mjs` (optional) crawls every source through the proxy and writes a JSON report; requires `npm i -D playwright && npx playwright install chromium`

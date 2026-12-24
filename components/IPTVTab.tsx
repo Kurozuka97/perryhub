@@ -1,13 +1,15 @@
 'use client'
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import dynamic from 'next/dynamic'
-import { motion } from 'framer-motion'
 import { Channel } from '@/lib/types'
 import { useIPTV } from '@/hooks/useIPTV'
+import Picker from './Picker'
 
 const IPTVPlayer = dynamic(() => import('./IPTVPlayer'), { ssr: false })
 
 type StreamStatus = 'checking' | 'live' | 'dead'
+
+const mono = 'var(--font-mono), monospace'
 
 function useStreamCheck() {
   const [streamStatus, setStreamStatus] = useState<Record<string, StreamStatus>>({})
@@ -70,11 +72,13 @@ function ChannelCard({
   onPlay,
   streamStatus,
   onVisible,
+  index,
 }: {
   channel: Channel
   onPlay: (ch: Channel) => void
   streamStatus: StreamStatus | undefined
   onVisible: (url: string) => void
+  index: number
 }) {
   const ref = useRef<HTMLButtonElement>(null)
 
@@ -107,12 +111,12 @@ function ChannelCard({
     : 'Not checked yet'
 
   return (
-    <motion.button
+    <button
       ref={ref}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
+      type="button"
       onClick={() => onPlay(channel)}
-      className="text-left rounded p-4 transition-colors bg-[#0a1a1b] border border-[rgba(0,201,201,0.07)] hover:border-[rgba(0,201,201,0.3)] hover:bg-[#0d2022] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+      className="animate-rise text-left rounded p-4 transition-colors bg-[#0a1a1b] border border-[rgba(0,201,201,0.07)] hover:border-[rgba(0,201,201,0.3)] hover:bg-[#0d2022] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer"
+      style={{ animationDuration: '0.2s', animationDelay: `${Math.min((index % 24) * 0.015, 0.3)}s` }}
     >
       <div className="flex items-center gap-3 mb-2">
         {channel.logo ? (
@@ -121,6 +125,8 @@ function ChannelCard({
             alt=""
             width={32}
             height={32}
+            loading="lazy"
+            decoding="async"
             style={{ width: 32, height: 32, objectFit: 'contain', borderRadius: 4, flexShrink: 0 }}
             onError={e => { e.currentTarget.style.display = 'none' }}
           />
@@ -140,13 +146,10 @@ function ChannelCard({
         </span>
       </div>
       <div className="flex items-center justify-between">
-        <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: '#a0c4c4', textTransform: 'uppercase', letterSpacing: 1 }}>
+        <span style={{ fontFamily: mono, fontSize: 10, color: '#a0c4c4', textTransform: 'uppercase', letterSpacing: 1 }}>
           {channel.country || 'N/A'}
         </span>
-        <span
-          className="sr-only"
-          aria-live="polite"
-        >
+        <span className="sr-only" aria-live="polite">
           {dotLabel}
         </span>
         <div
@@ -158,7 +161,7 @@ function ChannelCard({
           }}
         />
       </div>
-    </motion.button>
+    </button>
   )
 }
 
@@ -171,8 +174,13 @@ export default function IPTVTab() {
   const [limit, setLimit] = useState(200)
 
   const countries = useMemo(() => {
-    return Array.from(new Set(channels.map(c => c.country).filter(Boolean))).sort()
+    return Array.from(new Set(channels.map(c => c.country).filter((v): v is string => Boolean(v)))).sort()
   }, [channels])
+
+  const countryOptions = useMemo(
+    () => [{ value: 'all', label: 'All Countries' }, ...countries.map(c => ({ value: c, label: c }))],
+    [countries],
+  )
 
   const filtered = useMemo(() => {
     return channels.filter(c => {
@@ -192,7 +200,7 @@ export default function IPTVTab() {
 
   if (error) return (
     <div className="flex items-center justify-center h-48" role="alert">
-      <p style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: '#f87171', textTransform: 'uppercase', letterSpacing: 2 }}>
+      <p style={{ fontFamily: mono, fontSize: 11, color: '#f87171', textTransform: 'uppercase', letterSpacing: 2 }}>
         Failed to load channels
       </p>
     </div>
@@ -213,44 +221,45 @@ export default function IPTVTab() {
         <div className="flex-1 min-w-[160px] flex items-center gap-3 pb-2" style={{ borderBottom: '1px solid rgba(0,201,201,0.1)' }}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1a3a3a" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
           <input
-            type="text"
+            type="search"
             value={search}
             onChange={e => setSearch(e.target.value)}
             aria-label="Search channels"
             placeholder="Search channels..."
-            className="flex-1 bg-transparent outline-none uppercase"
-            style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: '#e8f5f5' }}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
+            className="flex-1 bg-transparent outline-none uppercase min-w-0"
+            style={{ fontFamily: mono, fontSize: 11, color: '#e8f5f5' }}
           />
           {search && (
             <button
+              type="button"
               onClick={() => setSearch('')}
               aria-label="Clear channel search"
-              className="hover:text-[#e8f5f5] transition-colors bg-transparent border-0 p-0 cursor-pointer"
-              style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: '#4a8888' }}
+              className="flex items-center justify-center min-h-[40px] px-2 hover:text-[#e8f5f5] transition-colors bg-transparent border-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+              style={{ fontFamily: mono, fontSize: 10, color: '#4a8888' }}
             >
               Clear
             </button>
           )}
         </div>
 
-        <select
+        <Picker
           value={country}
-          onChange={e => setCountry(e.target.value)}
-          aria-label="Filter by country"
-          className="rounded outline-none cursor-pointer uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-          style={{ background: 'transparent', border: '1px solid rgba(0,201,201,0.1)', padding: '6px 10px', fontSize: 11, fontFamily: 'JetBrains Mono, monospace', color: '#7ecece' }}
-        >
-          <option value="all">All Countries</option>
-          {countries.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+          options={countryOptions}
+          onChange={setCountry}
+          ariaLabel="Filter by country"
+        />
 
-        <span aria-live="polite" style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: '#6ababa', flexShrink: 0 }}>
+        <span aria-live="polite" style={{ fontFamily: mono, fontSize: 10, color: '#6ababa', flexShrink: 0 }}>
           {visible.length}/{filtered.length} channels
         </span>
       </div>
 
       {/* Grid */}
-      <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6">
+      <div className="flex-1 overflow-y-auto overscroll-contain px-4 md:px-8 py-6">
         {loading ? (
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
             {Array.from({ length: 12 }).map((_, i) => (
@@ -259,10 +268,11 @@ export default function IPTVTab() {
           </div>
         ) : (
           <>
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
-              {visible.map((channel) => (
+            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }}>
+              {visible.map((channel, i) => (
                 <ChannelCard
                   key={channel.url}
+                  index={i}
                   channel={channel}
                   onPlay={setActiveChannel}
                   streamStatus={streamStatus[channel.url]}
@@ -273,9 +283,10 @@ export default function IPTVTab() {
 
             {filtered.length > limit && (
               <button
+                type="button"
                 onClick={() => setLimit(l => l + 200)}
-                className="w-full py-3 mt-6 rounded transition-colors hover:text-[#00c9c9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-                style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: '#4a8888', border: '1px solid rgba(0,201,201,0.1)', letterSpacing: 1, textTransform: 'uppercase' }}
+                className="w-full min-h-[48px] py-3 mt-6 rounded transition-colors hover:text-[#00c9c9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer bg-transparent"
+                style={{ fontFamily: mono, fontSize: 10, color: '#4a8888', border: '1px solid rgba(0,201,201,0.1)', letterSpacing: 1, textTransform: 'uppercase' }}
               >
                 Load More — {filtered.length - limit} remaining
               </button>

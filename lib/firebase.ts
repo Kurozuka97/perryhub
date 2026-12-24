@@ -1,6 +1,12 @@
 import { initializeApp, getApps } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  Firestore,
+} from 'firebase/firestore'
 
 const firebaseConfig = {
   apiKey: "AIzaSyAkjGZH-0QvvxvKb4zsEWnyTU0ocjM0Mgk",
@@ -13,5 +19,28 @@ const firebaseConfig = {
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0]
 export const auth = getAuth(app)
-export const db = getFirestore(app)
+
+function createFirestore(): Firestore {
+  // Server rendering has no IndexedDB — use the in-memory client there.
+  if (typeof window === 'undefined') {
+    return getFirestore(app)
+  }
+  try {
+    // Offline-capable local cache: settings stay readable while offline and
+    // writes are queued until the connection returns (important on flaky
+    // cellular connections and inside an installed iOS home-screen PWA).
+    return initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    })
+  } catch (error) {
+    console.warn('[firebase] persistent cache unavailable, using memory cache:', error)
+    try {
+      return getFirestore(app)
+    } catch {
+      return initializeFirestore(app, {})
+    }
+  }
+}
+
+export const db = createFirestore()
 export const APP_ID = 'perry-hub-v2'

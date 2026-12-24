@@ -1,8 +1,9 @@
 'use client'
-import { useRef } from 'react'
+import { useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { UserSettings, DNS_OPTIONS } from '@/lib/types'
 import Toggle from './Toggle'
+import Picker from './Picker'
 import { useDialog } from '@/hooks/useDialog'
 
 interface Props {
@@ -18,24 +19,13 @@ interface Props {
   onLogout: () => void
 }
 
-const mono = 'JetBrains Mono, monospace'
-const display = 'Bebas Neue, sans-serif'
+const mono = 'var(--font-mono), monospace'
+const display = 'var(--font-display), sans-serif'
 
-const selectClass =
-  'outline-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]'
-
-const selectStyle = {
-  background: 'rgba(0,201,201,0.08)',
-  border: '1px solid rgba(0,201,201,0.2)',
-  borderRadius: 6,
-  padding: '5px 10px',
-  fontFamily: mono,
-  fontSize: 10,
-  color: '#00c9c9',
-  textTransform: 'uppercase' as const,
-  letterSpacing: 1,
-  minWidth: 90,
-}
+const rowStyle = {
+  padding: '14px 20px',
+  borderBottom: '1px solid rgba(255,255,255,0.04)',
+} as const
 
 export default function SettingsPanel({ open, onClose, settings, onSave, langs, uid, status, perryId, authMode, onLogout }: Props) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -45,44 +35,59 @@ export default function SettingsPanel({ open, onClose, settings, onSave, langs, 
   const statusColor = status === 'online' ? '#00c9c9' : status === 'error' ? '#ff4444' : '#7ecece'
   const statusLabel = status === 'online' ? 'Cloud Online' : status === 'error' ? 'Sync Error' : 'Connecting...'
 
+  const langOptions = useMemo(
+    () => [
+      { value: 'all', label: 'Global' },
+      ...langs.map((l) => ({ value: l, label: l.toUpperCase() })),
+    ],
+    [langs],
+  )
+
   return (
     <AnimatePresence>
       {open && (
         <>
-          {/* Backdrop */}
+          {/* Backdrop — dims the page on mobile where the panel is a sheet */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-[200]"
+            className="fixed inset-0 z-[200] bg-black/60 md:bg-transparent"
             aria-hidden="true"
           />
 
-          {/* Dropdown */}
+          {/* Mobile: bottom sheet · Desktop: top-right dropdown */}
           <motion.div
             ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-label="Settings"
             tabIndex={-1}
-            initial={{ opacity: 0, y: -10, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.97 }}
-            transition={{ type: 'spring', damping: 30, stiffness: 340 }}
-            className="fixed right-4 top-16 z-[201] w-80 flex flex-col overflow-hidden outline-none"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed z-[201] flex flex-col overflow-y-auto overscroll-contain outline-none
+              inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl
+              md:inset-x-auto md:bottom-auto md:right-4 md:top-16 md:w-80 md:max-h-[calc(100dvh-5rem)] md:rounded-[10px]"
             style={{
               background: '#081414',
               border: '1px solid rgba(0,201,201,0.18)',
-              borderRadius: 10,
               boxShadow: '0 32px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,201,201,0.06)',
+              paddingBottom: 'env(safe-area-inset-bottom)',
             }}
           >
+            {/* Drag handle (mobile only) */}
+            <div aria-hidden="true" className="md:hidden flex justify-center pt-2.5 pb-1">
+              <div style={{ width: 36, height: 4, borderRadius: 99, background: 'rgba(0,201,201,0.25)' }} />
+            </div>
+
             {/* ── HEADER ── */}
             <div style={{
               background: 'linear-gradient(135deg, rgba(0,201,201,0.12) 0%, rgba(0,201,201,0.03) 100%)',
               borderBottom: '1px solid rgba(0,201,201,0.1)',
-              padding: '20px 20px 16px',
+              padding: '16px 20px 16px',
             }}>
               <div className="flex items-center gap-4">
                 {/* Avatar */}
@@ -125,6 +130,16 @@ export default function SettingsPanel({ open, onClose, settings, onSave, langs, 
                     </span>
                   </div>
                 </div>
+
+                {/* Close (mobile) — 44px target */}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close settings"
+                  className="md:hidden flex items-center justify-center min-w-[44px] min-h-[44px] rounded bg-transparent border-0 cursor-pointer text-[#7ecece] hover:text-[#e8f5f5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+                >
+                  <svg width="12" height="12" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+                </button>
               </div>
 
               {/* Vault pill */}
@@ -150,7 +165,7 @@ export default function SettingsPanel({ open, onClose, settings, onSave, langs, 
             <div style={{ borderBottom: '1px solid rgba(0,201,201,0.08)' }}>
 
               {/* NSFW */}
-              <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+              <div style={{ padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                 <Toggle
                   enabled={settings.showNSFW}
                   onToggle={() => onSave({ showNSFW: !settings.showNSFW })}
@@ -160,42 +175,35 @@ export default function SettingsPanel({ open, onClose, settings, onSave, langs, 
               </div>
 
               {/* Language */}
-              <div className="flex items-center justify-between" style={{ padding: '12px 20px', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                <div>
+              <div className="flex items-center justify-between gap-3" style={rowStyle}>
+                <div className="min-w-0">
                   <p style={{ fontFamily: mono, fontSize: 11, color: '#c8e8e8', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 500 }}>Language</p>
                   <p style={{ fontFamily: mono, fontSize: 10, color: '#5aacac', textTransform: 'uppercase', letterSpacing: 1, marginTop: 3 }}>Source filter</p>
                 </div>
-                <select
+                <Picker
                   value={settings.prefLang}
-                  onChange={(e) => onSave({ prefLang: e.target.value })}
-                  aria-label="Preferred source language"
-                  className={selectClass}
-                  style={selectStyle}
-                >
-                  <option value="all">Global</option>
-                  {langs.map(l => (
-                    <option key={l} value={l}>{l.toUpperCase()}</option>
-                  ))}
-                </select>
+                  options={langOptions}
+                  onChange={(value) => onSave({ prefLang: value })}
+                  ariaLabel="Preferred source language"
+                  className="shrink-0"
+                  style={{ background: 'rgba(0,201,201,0.08)', border: '1px solid rgba(0,201,201,0.2)', padding: '8px 12px', color: '#00c9c9', minWidth: 100 }}
+                />
               </div>
 
               {/* DNS */}
-              <div className="flex items-center justify-between" style={{ padding: '12px 20px' }}>
-                <div>
+              <div className="flex items-center justify-between gap-3" style={rowStyle}>
+                <div className="min-w-0">
                   <p style={{ fontFamily: mono, fontSize: 11, color: '#c8e8e8', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 500 }}>DNS</p>
                   <p style={{ fontFamily: mono, fontSize: 10, color: '#5aacac', textTransform: 'uppercase', letterSpacing: 1, marginTop: 3 }}>Network provider</p>
                 </div>
-                <select
+                <Picker
                   value={settings.dnsProvider}
-                  onChange={(e) => onSave({ dnsProvider: e.target.value })}
-                  aria-label="DNS provider"
-                  className={selectClass}
-                  style={selectStyle}
-                >
-                  {DNS_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                  options={DNS_OPTIONS}
+                  onChange={(value) => onSave({ dnsProvider: value })}
+                  ariaLabel="DNS provider"
+                  className="shrink-0"
+                  style={{ background: 'rgba(0,201,201,0.08)', border: '1px solid rgba(0,201,201,0.2)', padding: '8px 12px', color: '#00c9c9', minWidth: 100 }}
+                />
               </div>
             </div>
 
@@ -203,8 +211,9 @@ export default function SettingsPanel({ open, onClose, settings, onSave, langs, 
             <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {authMode === 'user' && (
                 <button
+                  type="button"
                   onClick={() => { onLogout(); onClose() }}
-                  className="w-full rounded-md transition-colors cursor-pointer bg-[rgba(255,68,68,0.05)] border border-[rgba(255,68,68,0.25)] text-[#ff6060] hover:bg-[rgba(255,68,68,0.12)] hover:border-[rgba(255,68,68,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+                  className="w-full min-h-[44px] rounded-md transition-colors cursor-pointer bg-[rgba(255,68,68,0.05)] border border-[rgba(255,68,68,0.25)] text-[#ff6060] hover:bg-[rgba(255,68,68,0.12)] hover:border-[rgba(255,68,68,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
                   style={{ padding: '10px 0', fontFamily: mono, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' }}
                 >
                   Logout
@@ -212,16 +221,18 @@ export default function SettingsPanel({ open, onClose, settings, onSave, langs, 
               )}
               {authMode === 'guest' && (
                 <button
+                  type="button"
                   onClick={() => { onLogout(); onClose() }}
-                  className="w-full rounded-md transition-colors cursor-pointer bg-[rgba(0,201,201,0.06)] border border-[rgba(0,201,201,0.25)] text-[#00c9c9] hover:bg-[rgba(0,201,201,0.12)] hover:border-[rgba(0,201,201,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+                  className="w-full min-h-[44px] rounded-md transition-colors cursor-pointer bg-[rgba(0,201,201,0.06)] border border-[rgba(0,201,201,0.25)] text-[#00c9c9] hover:bg-[rgba(0,201,201,0.12)] hover:border-[rgba(0,201,201,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
                   style={{ padding: '10px 0', fontFamily: mono, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' }}
                 >
                   Leave Guest
                 </button>
               )}
               <button
+                type="button"
                 onClick={onClose}
-                className="w-full rounded-md transition-colors cursor-pointer bg-transparent border border-[rgba(255,255,255,0.07)] text-[rgba(232,245,245,0.5)] hover:text-[#e8f5f5] hover:border-[rgba(255,255,255,0.15)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+                className="hidden md:block w-full min-h-[40px] rounded-md transition-colors cursor-pointer bg-transparent border border-[rgba(255,255,255,0.07)] text-[rgba(232,245,245,0.5)] hover:text-[#e8f5f5] hover:border-[rgba(255,255,255,0.15)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
                 style={{ padding: '8px 0', fontFamily: mono, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' }}
               >
                 Close

@@ -1,10 +1,19 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
-import { signInAnonymously, onAuthStateChanged, User } from 'firebase/auth'
-import { doc, setDoc, onSnapshot, getDoc, runTransaction } from 'firebase/firestore'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import {
+  signInAnonymously,
+  onAuthStateChanged,
+  User,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  deleteUser,
+} from 'firebase/auth'
+import { doc, setDoc, onSnapshot, getDoc } from 'firebase/firestore'
 import { auth, db, APP_ID } from '@/lib/firebase'
 import { UserSettings, BookmarkedSource, RecentSource, Source } from '@/lib/types'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
+import { safeStorage } from '@/lib/storage'
 
 const DEFAULT_SETTINGS: UserSettings = {
   showNSFW: false,
@@ -15,14 +24,47 @@ const DEFAULT_SETTINGS: UserSettings = {
 }
 
 const MAX_RECENTS = 10
+const MODE_KEY = 'perry-hub-mode'
+const SETTINGS_CACHE_PREFIX = 'perry-hub-settings-cache:'
+const AUTH_EMAIL_DOMAIN = 'perryhub.app'
+const BOOT_FALLBACK_MS = 5_000
 
-// --- Password hashing -------------------------------------------------
-// Per-account random salt + PBKDF2-SHA256. Legacy accounts (static-salt
-// SHA-256) are upgraded in place on their next successful login.
+export type AuthResult = { ok: true } | { ok: false; error: string }
 
-const PBKDF2_ITERATIONS = 150_000
-const LEGACY_STATIC_SALT = 'perryhub-salt'
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
+// --- Account model ------------------------------------------------------
+// Accounts are backed by Firebase Authentication (email/password provider)
+// using an internal address derived from the Perry Hub ID:
+//   <perryId>@perryhub.app
+// No password verifiers or session tokens are ever stored in Firestore, so
+// the account collection cannot be used to take over a session. Settings
+// live under perryusers/{perryId} and Firestore rules bind that path to the
+// matching authenticated email.
+//
+// Accounts created before this migration still exist in `perryaccounts/{id}`
+// (read-only). On login they are verified locally against the stored
+// verifier and transparently upgraded to a Firebase Auth account.
+
+/** Perry Hub IDs are 3–30 chars: letters, numbers, dot, underscore, hyphen. */
+export const PERRY_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,29}$/
+
+function toAuthEmail(id: string): string {
+  return `${id.toLowerCase()}@${AUTH_EMAIL_DOMAIN}`
+}
+
+function perryIdFromUser(user: User): string | null {
+  const email = (user.email || '').toLowerCase()
+  const suffix = `@${AUTH_EMAIL_DOMAIN}`
+  if (!email.endsWith(suffix)) return null
+  return email.slice(0, -suffix.length)
+}
+
+function legacyAuthPassword(password: string): string {
+  // Always >= 6 chars so migrated legacy accounts satisfy Firebase's minimum
+  // password policy even if the original password was short.
+  return `perry-legacy-v1:${password}`
+}
+
+// --- Legacy verifier helpers (migration only) ---------------------------
 
 function bytesToHex(bytes: Uint8Array): string {
   let out = ''
@@ -38,16 +80,10 @@ function hexToBytes(hex: string) {
   return bytes
 }
 
-function randomHex(byteLength: number): string {
-  const bytes = new Uint8Array(byteLength)
-  crypto.getRandomValues(bytes)
-  return bytesToHex(bytes)
-}
-
 async function hashPassword(
   password: string,
   saltHex: string,
-  iterations: number = PBKDF2_ITERATIONS,
+  iterations: number,
 ): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -65,7 +101,7 @@ async function hashPassword(
 }
 
 async function legacyHash(password: string): Promise<string> {
-  const data = new TextEncoder().encode(password + LEGACY_STATIC_SALT)
+  const data = new TextEncoder().encode(password + 'perryhub-salt')
   const digest = await crypto.subtle.digest('SHA-256', data)
   return bytesToHex(new Uint8Array(digest))
 }
@@ -78,7 +114,7 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-// --- Login attempt throttling -----------------------------------------
+// --- Login attempt throttling (client-side UX guard) ---------------------
 
 const MAX_ATTEMPTS = 5
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000
@@ -113,16 +149,66 @@ function clearFailures(id: string): void {
   attemptLog.delete(id)
 }
 
-export type AuthMode = 'loading' | 'auth' | 'guest' | 'user'
+function errorCode(error: unknown): string {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code?: unknown }).code || '')
+    : ''
+}
 
-interface AccountDoc {
+function authErrorMessage(code: string): string {
+  switch (code) {
+    case 'auth/operation-not-allowed':
+    case 'auth/configuration-not-found':
+      return 'Sign-in is not configured on this project yet'
+    case 'auth/network-request-failed':
+      return 'Network error — check your connection'
+    case 'auth/too-many-requests':
+      return 'Too many attempts — try again later'
+    case 'auth/weak-password':
+      return 'Password is too weak'
+    case 'auth/invalid-email':
+      return 'ID must be 3–30 chars (letters, numbers, . _ -)'
+    default:
+      return 'Something went wrong — try again'
+  }
+}
+
+interface LegacyAccountDoc {
   passwordHash?: string
   salt?: string
   algorithm?: string
   iterations?: number
-  sessionToken?: string
-  sessionExpiry?: string
-  createdAt?: string
+}
+
+async function readLegacyAccount(id: string): Promise<LegacyAccountDoc | null> {
+  try {
+    // Legacy docs are only readable by signed-in users; anonymous sign-in is
+    // enough and gets replaced by the real account on migration.
+    if (!auth.currentUser) await signInAnonymously(auth)
+    const snap = await getDoc(doc(db, `artifacts/${APP_ID}/perryaccounts/${id}`))
+    return snap.exists() ? (snap.data() as LegacyAccountDoc) : null
+  } catch {
+    return null
+  }
+}
+
+async function verifyLegacyPassword(account: LegacyAccountDoc, password: string): Promise<boolean> {
+  if (account.algorithm === 'PBKDF2-SHA256' && account.salt) {
+    const hashed = await hashPassword(password, account.salt, account.iterations || 150_000)
+    return !!account.passwordHash && safeEqual(hashed, account.passwordHash)
+  }
+  if (account.passwordHash) {
+    return safeEqual(await legacyHash(password), account.passwordHash)
+  }
+  return false
+}
+
+export type AuthMode = 'loading' | 'auth' | 'guest' | 'user'
+
+function settingsDocPath(mode: AuthMode, uid: string, perryId: string | null): string | null {
+  if (mode === 'user' && perryId) return `artifacts/${APP_ID}/perryusers/${perryId}/settings/profile`
+  if (mode === 'guest' && uid) return `artifacts/${APP_ID}/users/${uid}/settings/profile`
+  return null
 }
 
 export function useFirebase() {
@@ -132,257 +218,291 @@ export function useFirebase() {
   const [authMode, setAuthMode] = useState<AuthMode>('loading')
   const [perryId, setPerryId] = useState<string | null>(null)
 
-  // Restore a previous session — the stored ID is only trusted when its
-  // session token still matches the account document (and hasn't expired).
+  const settingsRef = useRef(settings)
   useEffect(() => {
-    const savedId = localStorage.getItem('perry-hub-id')
-    const savedSession = localStorage.getItem('perry-hub-session')
-    const savedMode = localStorage.getItem('perry-hub-mode')
+    settingsRef.current = settings
+  }, [settings])
+
+  const identityRef = useRef<{ mode: AuthMode; uid: string; perryId: string | null }>({
+    mode: 'loading',
+    uid: '',
+    perryId: null,
+  })
+  useEffect(() => {
+    identityRef.current = { mode: authMode, uid: user?.uid || '', perryId }
+  }, [authMode, user, perryId])
+
+  // Boot: Firebase Auth restores persisted sessions itself (IndexedDB backed).
+  useEffect(() => {
     let cancelled = false
+    let booted = false
 
-    async function restore() {
-      if (savedId && savedSession) {
-        try {
-          const snap = await getDoc(doc(db, `artifacts/${APP_ID}/perryaccounts/${savedId}`))
-          const data = snap.data() as AccountDoc | undefined
-          const unexpired = data?.sessionExpiry
-            ? new Date(data.sessionExpiry).getTime() > Date.now()
-            : false
-          const verified = snap.exists() && safeEqual(data?.sessionToken || '', savedSession) && unexpired
-
-          if (verified) {
-            if (!cancelled) {
-              signInAnonymously(auth).catch(() => setStatus('error'))
-              setPerryId(savedId)
-              setAuthMode('user')
-            }
-            return
-          }
-        } catch {
-          // Offline / transient failure — keep the session rather than
-          // logging the user out on a flaky connection.
-          if (!cancelled) {
-            signInAnonymously(auth).catch(() => setStatus('error'))
-            setPerryId(savedId)
-            setAuthMode('user')
-          }
-          return
-        }
-      }
-
-      localStorage.removeItem('perry-hub-id')
-      localStorage.removeItem('perry-hub-session')
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
       if (cancelled) return
+      booted = true
 
-      if (savedMode === 'guest') {
-        signInAnonymously(auth).catch(() => setStatus('error'))
-        setAuthMode('guest')
-      } else {
-        setAuthMode('auth')
-      }
-    }
-
-    restore()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
       if (u) {
         setUser(u)
         setStatus('online')
-      } else {
-        setStatus('error')
+        const id = perryIdFromUser(u)
+        if (id) {
+          setPerryId(id)
+          setAuthMode('user')
+          safeStorage.setItem(MODE_KEY, 'user')
+        } else if (u.isAnonymous) {
+          setPerryId(null)
+          setAuthMode('guest')
+          safeStorage.setItem(MODE_KEY, 'guest')
+        } else {
+          setPerryId(null)
+          setAuthMode('auth')
+        }
+        return
       }
+
+      setUser(null)
+      setPerryId(null)
+
+      // Signed out explicitly, or a guest session whose anonymous user was
+      // lost (e.g. Safari evicted storage) — try to re-establish guest mode.
+      if (safeStorage.getItem(MODE_KEY) === 'guest') {
+        signInAnonymously(auth).catch(() => {
+          if (cancelled) return
+          safeStorage.removeItem(MODE_KEY)
+          setAuthMode('auth')
+        })
+        return
+      }
+
+      setAuthMode('auth')
     })
-    return () => unsub()
+
+    // Never leave the user stuck on the splash if Firebase auth init stalls.
+    const fallbackTimer = window.setTimeout(() => {
+      if (cancelled || booted) return
+      setAuthMode(safeStorage.getItem(MODE_KEY) === 'guest' ? 'guest' : 'auth')
+    }, BOOT_FALLBACK_MS)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(fallbackTimer)
+      unsubscribe()
+    }
   }, [])
 
-  // Load settings based on authMode
+  // Load settings for the active identity, with an instant local cache read
+  // so offline / flaky networks never flash an empty vault.
   useEffect(() => {
-    if (!user) return
+    const path = settingsDocPath(authMode, user?.uid || '', perryId)
+    if (!path) return
 
-    let docPath: string
-
-    if (authMode === 'user' && perryId) {
-      docPath = `artifacts/${APP_ID}/perryusers/${perryId}/settings/profile`
-    } else if (authMode === 'guest') {
-      docPath = `artifacts/${APP_ID}/users/${user.uid}/settings/profile`
-    } else {
-      return
+    const cacheKey = SETTINGS_CACHE_PREFIX + (perryId || user!.uid)
+    const cached = safeStorage.getJSON<Partial<UserSettings>>(cacheKey)
+    if (cached) {
+      setSettings({ ...DEFAULT_SETTINGS, ...cached })
     }
 
-    const ref = doc(db, docPath)
-    const unsub = onSnapshot(
+    const ref = doc(db, path)
+    const unsubscribe = onSnapshot(
       ref,
       (snap) => {
         if (snap.exists()) {
-          setSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) })
+          const merged = { ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) }
+          setSettings(merged)
+          safeStorage.setJSON(cacheKey, merged)
         } else {
-          setDoc(ref, DEFAULT_SETTINGS, { merge: true })
+          setDoc(ref, DEFAULT_SETTINGS, { merge: true }).catch(() => {})
         }
       },
       () => setStatus('error'),
     )
 
-    return () => unsub()
+    return () => unsubscribe()
   }, [user, authMode, perryId])
 
   const getSettingsRef = useCallback(() => {
-    if (!user) return null
-    if (authMode === 'user' && perryId) {
-      return doc(db, `artifacts/${APP_ID}/perryusers/${perryId}/settings/profile`)
-    }
-    return doc(db, `artifacts/${APP_ID}/users/${user.uid}/settings/profile`)
-  }, [user, authMode, perryId])
+    const path = settingsDocPath(
+      identityRef.current.mode,
+      identityRef.current.uid,
+      identityRef.current.perryId,
+    )
+    return path ? doc(db, path) : null
+  }, [])
+
+  const persistSettingsCache = useCallback((next: UserSettings) => {
+    const { perryId: currentId, uid } = identityRef.current
+    const key = currentId || uid
+    if (key) safeStorage.setJSON(SETTINGS_CACHE_PREFIX + key, next)
+  }, [])
 
   const saveSettings = useCallback(
     async (updates: Partial<UserSettings>) => {
+      const next = { ...settingsRef.current, ...updates }
+      setSettings(next)
+      persistSettingsCache(next)
+
       const ref = getSettingsRef()
       if (!ref) return
-      await setDoc(ref, { ...updates, updatedAt: new Date().toISOString() }, { merge: true })
+      try {
+        await setDoc(ref, { ...updates, updatedAt: new Date().toISOString() }, { merge: true })
+      } catch {
+        // Offline: the Firestore persistent cache queues the write.
+      }
     },
-    [getSettingsRef],
+    [getSettingsRef, persistSettingsCache],
   )
 
-  const persistSession = useCallback((id: string, sessionToken: string, sessionExpiry: string) => {
-    localStorage.setItem('perry-hub-id', id)
-    localStorage.setItem('perry-hub-session', sessionToken)
-    setPerryId(id)
-    setAuthMode('user')
-    void sessionExpiry
+  // Register — create a Firebase Auth account for the Perry Hub ID.
+  const register = useCallback(async (rawId: string, password: string): Promise<AuthResult> => {
+    const id = rawId.trim()
+    const key = id.toLowerCase()
+    if (!PERRY_ID_PATTERN.test(id)) {
+      return { ok: false, error: 'ID must be 3–30 chars (letters, numbers, . _ -)' }
+    }
+    if (password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters' }
+    }
+    if (isLockedOut(key)) return { ok: false, error: 'Too many attempts — try again later' }
+
+    let createdUser: User | null = null
+    try {
+      const credential = await createUserWithEmailAndPassword(auth, toAuthEmail(id), password)
+      createdUser = credential.user
+
+      // An un-migrated legacy account with the same ID must not be shadowed
+      // (its settings doc would otherwise be inherited by this new account).
+      const legacy = await Promise.all([readLegacyAccount(id), readLegacyAccount(key)])
+      if (legacy.some(Boolean)) {
+        try {
+          await deleteUser(createdUser)
+        } catch {
+          await signOut(auth).catch(() => {})
+        }
+        recordFailure(key)
+        return { ok: false, error: 'ID already taken' }
+      }
+
+      clearFailures(key)
+      safeStorage.setItem(MODE_KEY, 'user')
+      return { ok: true }
+    } catch (error) {
+      const code = errorCode(error)
+      if (code === 'auth/email-already-in-use') {
+        recordFailure(key)
+        return { ok: false, error: 'ID already taken' }
+      }
+      console.error('Register error:', error)
+      recordFailure(key)
+      return { ok: false, error: authErrorMessage(code) }
+    }
   }, [])
 
-  // Register — create a new Perry ID (transactional: no create races)
-  const register = useCallback(async (id: string, password: string): Promise<boolean> => {
-    if (isLockedOut(id)) return false
+  // Login — Firebase Auth first, then one-time transparent migration for
+  // accounts created before the Firebase Auth migration.
+  const login = useCallback(async (rawId: string, password: string): Promise<AuthResult> => {
+    const id = rawId.trim()
+    const key = id.toLowerCase()
+    if (!PERRY_ID_PATTERN.test(id)) {
+      return { ok: false, error: 'Wrong ID or password' }
+    }
+    if (isLockedOut(key)) return { ok: false, error: 'Too many attempts — try again later' }
+
+    const email = toAuthEmail(id)
+
     try {
-      const accountRef = doc(db, `artifacts/${APP_ID}/perryaccounts/${id}`)
-      const salt = randomHex(16)
-      const passwordHash = await hashPassword(password, salt)
-      const sessionToken = randomHex(32)
-      const now = new Date()
-      const sessionExpiry = new Date(now.getTime() + SESSION_TTL_MS).toISOString()
+      await signInWithEmailAndPassword(auth, email, password)
+      clearFailures(key)
+      safeStorage.setItem(MODE_KEY, 'user')
+      return { ok: true }
+    } catch (error) {
+      const code = errorCode(error)
+      const canTryLegacy =
+        code === 'auth/invalid-credential' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/invalid-login-credentials'
 
-      await signInAnonymously(auth)
-
-      let taken = false
-      await runTransaction(db, async (tx) => {
-        const snap = await tx.get(accountRef)
-        if (snap.exists()) {
-          taken = true
-          return
-        }
-        tx.set(accountRef, {
-          passwordHash,
-          salt,
-          algorithm: 'PBKDF2-SHA256',
-          iterations: PBKDF2_ITERATIONS,
-          sessionToken,
-          sessionExpiry,
-          createdAt: now.toISOString(),
-        })
-      })
-
-      if (taken) {
-        recordFailure(id)
-        return false
+      if (!canTryLegacy) {
+        recordFailure(key)
+        return { ok: false, error: authErrorMessage(code) }
       }
 
-      clearFailures(id)
-      persistSession(id, sessionToken, sessionExpiry)
-      return true
-    } catch (e) {
-      console.error('Register error:', e)
-      recordFailure(id)
-      return false
-    }
-  }, [persistSession])
+      // --- Legacy migration path ---
+      const legacy = await readLegacyAccount(id)
+      const valid = legacy ? await verifyLegacyPassword(legacy, password) : false
+      if (!legacy || !valid) {
+        recordFailure(key)
+        return { ok: false, error: 'Wrong ID or password' }
+      }
 
-  // Login — verify ID + password, rotate the session token
-  const login = useCallback(
-    async (id: string, password: string): Promise<boolean> => {
-      if (isLockedOut(id)) return false
+      const migratedPassword = legacyAuthPassword(password)
       try {
-        const accountRef = doc(db, `artifacts/${APP_ID}/perryaccounts/${id}`)
-        const snap = await getDoc(accountRef)
-        if (!snap.exists()) {
-          recordFailure(id)
-          return false
+        // Already migrated on another device / earlier session
+        await signInWithEmailAndPassword(auth, email, migratedPassword)
+      } catch (migrateError) {
+        if (errorCode(migrateError) !== 'auth/invalid-credential' && errorCode(migrateError) !== 'auth/user-not-found') {
+          recordFailure(key)
+          return { ok: false, error: authErrorMessage(errorCode(migrateError)) }
+        }
+        try {
+          await createUserWithEmailAndPassword(auth, email, migratedPassword)
+        } catch (createError) {
+          const createCode = errorCode(createError)
+          if (createCode === 'auth/email-already-in-use') {
+            // Freshly migrated account with a regular password exists — the
+            // password simply did not match it.
+            recordFailure(key)
+            return { ok: false, error: 'Wrong ID or password' }
+          }
+          recordFailure(key)
+          return { ok: false, error: authErrorMessage(createCode) }
         }
 
-        const data = snap.data() as AccountDoc
-        let valid = false
-        let upgraded: Partial<AccountDoc> | undefined
-
-        if (data.algorithm === 'PBKDF2-SHA256' && data.salt) {
-          const hashed = await hashPassword(password, data.salt, data.iterations)
-          valid = !!data.passwordHash && safeEqual(hashed, data.passwordHash)
-        } else if (data.passwordHash) {
-          // Legacy static-salt SHA-256 verifier — upgrade it now that we
-          // have the plaintext password.
-          valid = safeEqual(await legacyHash(password), data.passwordHash)
-          if (valid) {
-            const salt = randomHex(16)
-            upgraded = {
-              salt,
-              algorithm: 'PBKDF2-SHA256',
-              iterations: PBKDF2_ITERATIONS,
-              passwordHash: await hashPassword(password, salt),
+        // Move legacy settings to the canonical lowercase path when needed.
+        if (id !== key) {
+          try {
+            const oldPath = `artifacts/${APP_ID}/perryusers/${id}/settings/profile`
+            const newPath = `artifacts/${APP_ID}/perryusers/${key}/settings/profile`
+            const oldSnap = await getDoc(doc(db, oldPath))
+            if (oldSnap.exists()) {
+              await setDoc(doc(db, newPath), oldSnap.data(), { merge: true })
             }
+          } catch {
+            // best-effort migration
           }
         }
-
-        if (!valid) {
-          recordFailure(id)
-          return false
-        }
-
-        await signInAnonymously(auth)
-
-        const sessionToken = randomHex(32)
-        const now = new Date()
-        const sessionExpiry = new Date(now.getTime() + SESSION_TTL_MS).toISOString()
-        await setDoc(
-          accountRef,
-          {
-            ...upgraded,
-            sessionToken,
-            sessionExpiry,
-            lastLoginAt: now.toISOString(),
-          },
-          { merge: true },
-        )
-
-        clearFailures(id)
-        persistSession(id, sessionToken, sessionExpiry)
-        return true
-      } catch (e) {
-        console.error('Login error:', e)
-        recordFailure(id)
-        return false
       }
-    },
-    [persistSession],
-  )
+
+      clearFailures(key)
+      safeStorage.setItem(MODE_KEY, 'user')
+      return { ok: true }
+    }
+  }, [])
 
   // Guest
   const continueAsGuest = useCallback(async () => {
-    await signInAnonymously(auth)
-    localStorage.setItem('perry-hub-mode', 'guest')
-    setAuthMode('guest')
+    try {
+      await signInAnonymously(auth)
+      safeStorage.setItem(MODE_KEY, 'guest')
+      setAuthMode('guest')
+    } catch (error) {
+      console.error('Guest sign-in error:', error)
+      setStatus('error')
+    }
   }, [])
 
   // Logout
-  const logout = useCallback(() => {
-    localStorage.removeItem('perry-hub-id')
-    localStorage.removeItem('perry-hub-session')
-    localStorage.removeItem('perry-hub-mode')
+  const logout = useCallback(async () => {
+    safeStorage.removeItem(MODE_KEY)
     setPerryId(null)
     setAuthMode('auth')
     setSettings(DEFAULT_SETTINGS)
+    setStatus('connecting')
+    try {
+      await signOut(auth)
+    } catch {
+      // ignore
+    }
   }, [])
 
   // Toggle bookmark
@@ -390,7 +510,7 @@ export function useFirebase() {
     async (source: Source) => {
       const url = getValidSourceUrl(source) || '#'
       const name = cleanSourceName(source.name)
-      const existing = settings.bookmarks || []
+      const existing = settingsRef.current.bookmarks || []
       const isBookmarked = existing.some((b) => b.url === url)
 
       const updated: BookmarkedSource[] = isBookmarked
@@ -409,7 +529,7 @@ export function useFirebase() {
 
       await saveSettings({ bookmarks: updated })
     },
-    [settings.bookmarks, saveSettings],
+    [saveSettings],
   )
 
   const isBookmarked = useCallback(
@@ -422,7 +542,7 @@ export function useFirebase() {
   // Add to recents
   const addRecent = useCallback(
     async (source: { url: string; name: string; lang: string; nsfw: number; pkg?: string }) => {
-      const existing = settings.recents || []
+      const existing = settingsRef.current.recents || []
       const filtered = existing.filter((r) => r.url !== source.url)
       const updated: RecentSource[] = [
         { ...source, visitedAt: new Date().toISOString() },
@@ -431,7 +551,7 @@ export function useFirebase() {
 
       await saveSettings({ recents: updated })
     },
-    [settings.recents, saveSettings],
+    [saveSettings],
   )
 
   return {

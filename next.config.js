@@ -7,8 +7,11 @@ const contentSecurityPolicy = [
   // 'unsafe-inline' is required by Next.js hydration and our inline styles;
   // third-party HTML never executes in the app origin (see /api/proxy sandbox).
   "script-src 'self' 'unsafe-inline' https://umami-chi-murex.vercel.app",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  // Fonts are self-hosted via next/font — no Google Fonts origins needed.
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
+  "manifest-src 'self'",
+  "worker-src 'self'",
   "img-src 'self' data: blob: https:",
   [
     "connect-src 'self'",
@@ -18,7 +21,6 @@ const contentSecurityPolicy = [
     'https://apis.google.com',
     'https://*.googleapis.com',
     'https://*.firebaseio.com',
-    'https://fonts.googleapis.com',
     'https://umami-chi-murex.vercel.app',
     'https://apsattv.com',
     'https://i.mjh.nz',

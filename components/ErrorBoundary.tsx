@@ -42,7 +42,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           >
             <h2
               className="mb-3"
-              style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 30, letterSpacing: 2, color: '#ff4444' }}
+              style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: 30, letterSpacing: 2, color: '#ff4444' }}
             >
               Something Went Wrong
             </h2>
@@ -51,10 +51,11 @@ export default class ErrorBoundary extends Component<Props, State> {
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="px-4 py-2 rounded transition-colors cursor-pointer bg-[rgba(0,201,201,0.12)] hover:bg-[rgba(0,201,201,0.2)] text-[#00c9c9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00c9c9]"
+              type="button"
+              className="min-h-[44px] px-4 py-2 rounded transition-colors cursor-pointer bg-[rgba(0,201,201,0.12)] hover:bg-[rgba(0,201,201,0.2)] text-[#00c9c9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00c9c9]"
               style={{
                 border: '1px solid rgba(0,201,201,0.28)',
-                fontFamily: 'JetBrains Mono, monospace',
+                fontFamily: 'var(--font-mono), monospace',
                 fontSize: 11,
                 letterSpacing: 1,
                 textTransform: 'uppercase',

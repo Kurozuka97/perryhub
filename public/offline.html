@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#060d0e" />
+    <title>Perry Hub — Offline</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: env(safe-area-inset-top) 1.25rem env(safe-area-inset-bottom);
+        box-sizing: border-box;
+        background: #060d0e;
+        color: #e8f5f5;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      main {
+        width: min(22rem, 100%);
+        padding: 1.75rem;
+        border-radius: 1rem;
+        border: 1px solid rgba(0, 201, 201, 0.18);
+        background: #0a1a1b;
+        text-align: center;
+      }
+      h1 { margin: 0 0 0.75rem; font-size: 1.5rem; letter-spacing: 0.12em; color: #00c9c9; }
+      p { margin: 0 0 1.25rem; font-size: 0.95rem; line-height: 1.55; color: rgba(232, 245, 245, 0.72); }
+      button {
+        min-height: 44px;
+        width: 100%;
+        border-radius: 0.6rem;
+        border: 1px solid rgba(0, 201, 201, 0.35);
+        background: rgba(0, 201, 201, 0.12);
+        color: #00c9c9;
+        font-size: 0.8rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>PERRY HUB</h1>
+      <p>You&rsquo;re offline. Check your connection and try again — cached sources will still be here.</p>
+      <button type="button" onclick="location.reload()">Retry</button>
+    </main>
+  </body>
+</html>

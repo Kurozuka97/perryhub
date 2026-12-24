@@ -74,3 +74,19 @@ export function sanitizeSources(sources: Source[]): Source[] {
     .map((source) => sanitizeSource(source))
     .filter((source): source is Source => Boolean(source))
 }
+
+/** Validates and deduplicates a merged source list (first URL wins). */
+export function normalizeSources(sources: Source[]): Source[] {
+  const seen = new Set<string>()
+  const output: Source[] = []
+
+  for (const source of sources) {
+    if (!source || typeof source.name !== 'string') continue
+    const url = getValidSourceUrl(source)
+    if (!url || seen.has(url)) continue
+    seen.add(url)
+    output.push(source)
+  }
+
+  return output
+}
