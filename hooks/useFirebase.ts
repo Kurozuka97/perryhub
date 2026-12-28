@@ -404,14 +404,16 @@ export function useFirebase() {
 
       // An un-migrated legacy account with the same ID must not be shadowed
       // (its settings doc would otherwise be inherited by this new account).
-      const legacy = await Promise.all([readLegacyAccount(id), readLegacyAccount(key)])
-      if (legacy.some(Boolean)) {
+      const legacy = await readLegacyAccount(id)
+      if (legacy) {
         try {
           await deleteUser(createdUser)
         } catch {
           await signOut(auth).catch(() => {})
         }
-        recordFailure(key)
+        // "Already taken" is not a failed credential attempt — never count it
+        // toward the login lockout, or trying to register an existing ID a
+        // few times would also block signing in to it.
         return { ok: false, error: 'ID already taken' }
       }
 
@@ -421,10 +423,12 @@ export function useFirebase() {
     } catch (error) {
       const code = errorCode(error)
       if (code === 'auth/email-already-in-use') {
-        recordFailure(key)
         return { ok: false, error: 'ID already taken' }
       }
       console.error('Register error:', error)
+      if (code === 'auth/weak-password') {
+        return { ok: false, error: authErrorMessage(code) }
+      }
       recordFailure(key)
       return { ok: false, error: authErrorMessage(code) }
     }
@@ -457,8 +461,9 @@ export function useFirebase() {
         code === 'auth/invalid-login-credentials'
 
       if (!canTryLegacy) {
+        // Network / throttling / config errors are not wrong credentials, so
+        // they must not count toward the client-side lockout.
         console.error('[auth] login failed:', code)
-        recordFailure(key)
         return { ok: false, error: authErrorMessage(code) }
       }
 

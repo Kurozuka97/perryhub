@@ -187,9 +187,13 @@ export default function SettingsPanel({
   const [deletePassword, setDeletePassword] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
+  // Ref mirror of `deleting` so the dialog's Escape handler (registered once)
+  // can refuse to close while a deletion is in flight.
+  const deletingRef = useRef(false)
   const deleteDialogRef = useRef<HTMLDivElement>(null)
 
   const closeDeleteDialog = useCallback(() => {
+    if (deletingRef.current) return
     setDeleteOpen(false)
     setDeletePassword('')
     setDeleteError('')
@@ -199,6 +203,7 @@ export default function SettingsPanel({
   useEffect(() => {
     if (open) setCacheState('idle')
     else {
+      deletingRef.current = false
       setDeleteOpen(false)
       setDeletePassword('')
       setDeleteError('')
@@ -253,22 +258,19 @@ export default function SettingsPanel({
     setDeleteOpen(true)
   }
 
-  const handleCloseDelete = () => {
-    if (deleting) return
-    closeDeleteDialog()
-  }
-
   const handleConfirmDelete = async () => {
-    if (deleting) return
+    if (deletingRef.current) return
     if (!deletePassword) {
       setDeleteError('Enter your password to confirm')
       return
     }
+    deletingRef.current = true
     setDeleting(true)
     setDeleteError('')
     try {
       const result = await onDeleteAccount(deletePassword)
       if (result.ok) {
+        deletingRef.current = false
         setDeleting(false)
         setDeleteOpen(false)
         setDeletePassword('')
@@ -279,6 +281,7 @@ export default function SettingsPanel({
     } catch {
       setDeleteError('Something went wrong — try again')
     }
+    deletingRef.current = false
     setDeleting(false)
   }
 
@@ -656,7 +659,7 @@ export default function SettingsPanel({
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
           <div
-            onClick={handleCloseDelete}
+            onClick={closeDeleteDialog}
             aria-hidden="true"
             className="absolute inset-0 bg-black/75 backdrop-blur-sm"
           />
@@ -738,7 +741,7 @@ export default function SettingsPanel({
               <div className="mt-1 flex gap-2.5">
                 <button
                   type="button"
-                  onClick={handleCloseDelete}
+                  onClick={closeDeleteDialog}
                   disabled={deleting}
                   className="press-sm flex min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-white/[0.09] bg-white/[0.04] px-4 text-[13.5px] font-semibold text-white/85 disabled:opacity-50"
                 >
