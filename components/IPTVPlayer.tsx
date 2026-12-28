@@ -36,7 +36,7 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
       aria-modal="true"
       aria-label={`Playing ${name}`}
       tabIndex={-1}
-      className="h-dvh fixed inset-0 z-[200] flex flex-col outline-none"
+      className="fixed inset-0 z-[200] flex flex-col outline-none"
       style={{ background: '#000', width: '100%' }}
     >
       {/* Header */}

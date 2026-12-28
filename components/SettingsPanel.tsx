@@ -1,8 +1,10 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { UserSettings, DNS_OPTIONS, ACCENT_OPTIONS } from '@/lib/types'
 import { clearAppCache } from '@/lib/idb-cache'
+import { exportSettingsText, mergeGuestSettings, parseSettingsFile } from '@/lib/settings-io'
+import { isIosDevice, isStandaloneMode } from '@/lib/pwa'
 import Toggle from './Toggle'
 import Picker from './Picker'
 import { useDialog } from '@/hooks/useDialog'
@@ -21,6 +23,8 @@ interface Props {
   onLogout: () => void
   /** Permanently deletes the signed-in Perry Hub ID and its cloud data. */
   onDeleteAccount: (password: string) => Promise<AuthResult>
+  /** Changes the signed-in account's password (requires the current one). */
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<AuthResult>
   /** Called after the cache is wiped so the app can refetch fresh data. */
   onCacheCleared?: () => void | Promise<unknown>
 }
@@ -101,6 +105,34 @@ const icons = {
       <path d="M19 12H9" />
     </Icon>
   ),
+  key: (
+    <Icon>
+      <circle cx="8" cy="15" r="4.2" />
+      <path d="M11 12l8.5-8.5" />
+      <path d="M16 7l3 3" />
+      <path d="M13.5 9.5l2.5 2.5" />
+    </Icon>
+  ),
+  download: (
+    <Icon>
+      <path d="M12 3v12" />
+      <path d="m7 10.5 5 5 5-5" />
+      <path d="M4.5 20h15" />
+    </Icon>
+  ),
+  upload: (
+    <Icon>
+      <path d="M12 16V4" />
+      <path d="m7 8.5 5-5 5 5" />
+      <path d="M4.5 20h15" />
+    </Icon>
+  ),
+  phone: (
+    <Icon>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.4" />
+      <path d="M11 18.5h2" />
+    </Icon>
+  ),
   chevron: (
     <Icon size={15}>
       <polyline points="9 6 15 12 9 18" />
@@ -174,6 +206,7 @@ export default function SettingsPanel({
   authMode,
   onLogout,
   onDeleteAccount,
+  onChangePassword,
   onCacheCleared,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -181,6 +214,39 @@ export default function SettingsPanel({
 
   const [cacheState, setCacheState] = useState<'idle' | 'clearing' | 'done'>('idle')
   const clearTimer = useRef<number | null>(null)
+
+  // iOS "Add to Home Screen" tip (only in Safari, never inside installed app).
+  const [showInstallTip, setShowInstallTip] = useState(false)
+  useEffect(() => {
+    setShowInstallTip(isIosDevice() && !isStandaloneMode())
+  }, [])
+
+  // Settings backup (export / import)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [backupMsg, setBackupMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [importing, setImporting] = useState(false)
+
+  // Change-password dialog
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordError, setPasswordError] = useState('')
+  const [changingPassword, setChangingPassword] = useState(false)
+  const changingPasswordRef = useRef(false)
+  const passwordDialogRef = useRef<HTMLDivElement>(null)
+  const [passwordNotice, setPasswordNotice] = useState('')
+  const noticeTimer = useRef<number | null>(null)
+
+  const closePasswordDialog = useCallback(() => {
+    if (changingPasswordRef.current) return
+    setPasswordOpen(false)
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setPasswordError('')
+  }, [])
+  useDialog(passwordOpen, closePasswordDialog, passwordDialogRef)
 
   // Delete-account confirmation dialog.
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -201,19 +267,30 @@ export default function SettingsPanel({
   useDialog(deleteOpen, closeDeleteDialog, deleteDialogRef)
 
   useEffect(() => {
-    if (open) setCacheState('idle')
-    else {
+    if (open) {
+      setCacheState('idle')
+      setBackupMsg(null)
+    } else {
       deletingRef.current = false
       setDeleteOpen(false)
       setDeletePassword('')
       setDeleteError('')
       setDeleting(false)
+      changingPasswordRef.current = false
+      setPasswordOpen(false)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setPasswordError('')
+      setChangingPassword(false)
+      setBackupMsg(null)
     }
   }, [open])
 
   useEffect(() => {
     return () => {
       if (clearTimer.current) window.clearTimeout(clearTimer.current)
+      if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
     }
   }, [])
 
@@ -283,6 +360,115 @@ export default function SettingsPanel({
     }
     deletingRef.current = false
     setDeleting(false)
+  }
+
+  // ── Settings backup ───────────────────────────────────────────────────────
+  const handleExport = () => {
+    try {
+      const text = exportSettingsText(settings)
+      const blob = new Blob([text], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const stamp = new Date().toISOString().slice(0, 10)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `perryhub-settings-${stamp}.json`
+      link.rel = 'noopener'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500)
+      const counts: string[] = []
+      if (settings.bookmarks?.length) counts.push(`${settings.bookmarks.length} bookmarks`)
+      if (settings.recents?.length) counts.push(`${settings.recents.length} recents`)
+      if (settings.iptvFavorites?.length) counts.push(`${settings.iptvFavorites.length} IPTV favourites`)
+      setBackupMsg({
+        kind: 'ok',
+        text: counts.length ? `Backup downloaded (${counts.join(', ')}).` : 'Backup downloaded.',
+      })
+    } catch {
+      setBackupMsg({ kind: 'error', text: 'Could not create the backup file on this device.' })
+    }
+  }
+
+  const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || importing) return
+    setImporting(true)
+    setBackupMsg(null)
+    try {
+      if (file.size > 512 * 1024) {
+        setBackupMsg({ kind: 'error', text: 'That file is too large to be a settings backup' })
+        return
+      }
+      const text = await file.text()
+      const parsed = parseSettingsFile(text)
+      if (!parsed.ok) {
+        setBackupMsg({ kind: 'error', text: parsed.error })
+        return
+      }
+      // Union saved data (bookmarks / recents / IPTV favourites) with what is
+      // already here, while the imported file's preferences win.
+      const merged = mergeGuestSettings(settings, parsed.settings, { preferGuestPrefs: true })
+      await onSave(merged)
+      setBackupMsg({ kind: 'ok', text: 'Backup restored. Your settings are now up to date.' })
+    } catch {
+      setBackupMsg({ kind: 'error', text: 'Could not read that file — try again.' })
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  // ── Change password ───────────────────────────────────────────────────────
+  const openPasswordDialog = () => {
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setPasswordError('')
+    setPasswordOpen(true)
+  }
+
+  const handleConfirmPassword = async () => {
+    if (changingPasswordRef.current) return
+    if (!currentPassword) {
+      setPasswordError('Enter your current password')
+      return
+    }
+    if (newPassword.length < 6) {
+      setPasswordError('New password must be at least 6 characters')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match')
+      return
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError('New password must be different from your current password')
+      return
+    }
+    changingPasswordRef.current = true
+    setChangingPassword(true)
+    setPasswordError('')
+    try {
+      const result = await onChangePassword(currentPassword, newPassword)
+      if (result.ok) {
+        changingPasswordRef.current = false
+        setChangingPassword(false)
+        setPasswordOpen(false)
+        setCurrentPassword('')
+        setNewPassword('')
+        setConfirmPassword('')
+        setPasswordNotice('Password updated')
+        if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+        noticeTimer.current = window.setTimeout(() => setPasswordNotice(''), 3600)
+        return
+      }
+      setPasswordError(result.error)
+    } catch {
+      setPasswordError('Something went wrong — try again')
+    }
+    changingPasswordRef.current = false
+    setChangingPassword(false)
   }
 
   return (
@@ -581,8 +767,129 @@ export default function SettingsPanel({
                 </button>
               </Group>
 
+              {/* Backup & restore */}
+              <Group label="Backup & restore">
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  className="press-sm flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/[0.06] bg-white/[0.04] text-white/60"
+                  >
+                    {icons.download}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-medium leading-snug text-white/90">Export settings</span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                      Download bookmarks, recents, IPTV favourites and preferences as a JSON file.
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 text-white/35">{icons.chevron}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={importing}
+                  className="press-sm flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px] disabled:cursor-default disabled:opacity-60"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/[0.06] bg-white/[0.04] text-white/60"
+                  >
+                    {icons.upload}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-medium leading-snug text-white/90">
+                      {importing ? 'Importing…' : 'Import backup'}
+                    </span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                      Restore a Perry Hub backup file. Bookmarks, recents and favourites are merged with what you already have.
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 text-white/35">{icons.chevron}</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => void handleImportFile(e)}
+                  className="hidden"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
+                {backupMsg && (
+                  <p
+                    role={backupMsg.kind === 'error' ? 'alert' : 'status'}
+                    className={`mx-4 mb-3 mt-1 rounded-xl border px-3 py-2 text-[12px] font-medium leading-snug ${
+                      backupMsg.kind === 'error'
+                        ? 'border-[#f87171]/25 bg-[#f87171]/10 text-[#fecaca]'
+                        : 'border-accent/25 bg-accent/[0.08] text-white/80'
+                    }`}
+                  >
+                    {backupMsg.text}
+                  </p>
+                )}
+              </Group>
+
+              {/* iOS install guide — only shown in mobile Safari, before installing */}
+              {showInstallTip && (
+                <Group label="Install on iPhone">
+                  <div className="flex items-start gap-3 px-4 py-3.5">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-accent/25 bg-accent/[0.1] text-accent"
+                    >
+                      {icons.phone}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-medium leading-snug text-white/90">Add Perry Hub to your Home Screen</p>
+                      <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[12px] leading-relaxed text-white/55">
+                        <li>Tap the <span className="font-semibold text-white/80">Share</span> button in Safari&apos;s toolbar.</li>
+                        <li>Scroll down and choose <span className="font-semibold text-white/80">Add to Home Screen</span>.</li>
+                        <li>Tap <span className="font-semibold text-white/80">Add</span> — Perry Hub opens full screen with offline support.</li>
+                      </ol>
+                    </div>
+                  </div>
+                </Group>
+              )}
+
               {/* Account action */}
               <Group label="Account">
+                {isUser && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={openPasswordDialog}
+                      className="press-sm flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/[0.08] bg-white/[0.04] text-white/60"
+                      >
+                        {icons.key}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-medium leading-snug text-white/90">Change password</span>
+                        <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                          Update the password for {perryId}. You&apos;ll need your current one.
+                        </span>
+                      </span>
+                      {passwordNotice ? (
+                        <span
+                          role="status"
+                          className="shrink-0 text-[10px] uppercase tracking-[0.1em] text-accent"
+                          style={{ fontFamily: mono }}
+                        >
+                          {passwordNotice}
+                        </span>
+                      ) : (
+                        <span aria-hidden="true" className="shrink-0 text-white/35">{icons.chevron}</span>
+                      )}
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -759,6 +1066,176 @@ export default function SettingsPanel({
                     />
                   )}
                   {deleting ? 'Deleting…' : 'Delete forever'}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+
+    {/* Change-password dialog — sits above Settings */}
+    <AnimatePresence>
+      {passwordOpen && (
+        <motion.div
+          key="change-password"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-[220] flex items-end justify-center p-4 sm:items-center"
+          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        >
+          <div
+            onClick={closePasswordDialog}
+            aria-hidden="true"
+            className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+          />
+          <motion.div
+            ref={passwordDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-password-title"
+            aria-describedby="change-password-desc"
+            tabIndex={-1}
+            initial={{ opacity: 0, y: 26, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.98 }}
+            transition={{ type: 'spring', damping: 32, stiffness: 380 }}
+            className="card relative z-10 w-full max-w-sm rounded-[24px] p-5 shadow-[0_28px_80px_rgba(0,0,0,0.7)] outline-none"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-accent/25 bg-accent/[0.1] text-accent"
+            >
+              {icons.key}
+            </span>
+            <h2
+              id="change-password-title"
+              className="mt-3.5 text-[21px] leading-tight text-white"
+              style={{ fontFamily: display, letterSpacing: '0.03em' }}
+            >
+              CHANGE PASSWORD
+            </h2>
+            <p id="change-password-desc" className="mt-2 text-[13px] leading-relaxed text-white/55">
+              Choose a new password for{' '}
+              <span className="font-semibold text-white/85">{perryId}</span>. Use at least 6 characters.
+            </p>
+
+            <form
+              className="mt-4 flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void handleConfirmPassword()
+              }}
+            >
+              <div>
+                <label
+                  htmlFor="change-password-current"
+                  className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.16em] text-white/45"
+                  style={{ fontFamily: mono }}
+                >
+                  Current password
+                </label>
+                <input
+                  id="change-password-current"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value)
+                    if (passwordError) setPasswordError('')
+                  }}
+                  placeholder="Current password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="current-password"
+                  enterKeyHint="next"
+                  disabled={changingPassword}
+                  className="min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 text-[16px] text-white/95 outline-none placeholder:text-white/25 transition-colors focus:border-accent/60 disabled:opacity-60"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="change-password-new"
+                  className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.16em] text-white/45"
+                  style={{ fontFamily: mono }}
+                >
+                  New password
+                </label>
+                <input
+                  id="change-password-new"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value)
+                    if (passwordError) setPasswordError('')
+                  }}
+                  placeholder="At least 6 characters"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="new-password"
+                  enterKeyHint="next"
+                  disabled={changingPassword}
+                  className="min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 text-[16px] text-white/95 outline-none placeholder:text-white/25 transition-colors focus:border-accent/60 disabled:opacity-60"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="change-password-confirm"
+                  className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.16em] text-white/45"
+                  style={{ fontFamily: mono }}
+                >
+                  Confirm new password
+                </label>
+                <input
+                  id="change-password-confirm"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value)
+                    if (passwordError) setPasswordError('')
+                  }}
+                  placeholder="Repeat new password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="new-password"
+                  enterKeyHint="done"
+                  disabled={changingPassword}
+                  aria-invalid={!!passwordError}
+                  className="min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 text-[16px] text-white/95 outline-none placeholder:text-white/25 transition-colors focus:border-accent/60 disabled:opacity-60"
+                />
+              </div>
+
+              {passwordError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-[#f87171]/25 bg-[#f87171]/10 px-3 py-2 text-[12.5px] font-medium leading-snug text-[#fecaca]"
+                >
+                  {passwordError}
+                </p>
+              )}
+
+              <div className="mt-1 flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={closePasswordDialog}
+                  disabled={changingPassword}
+                  className="press-sm flex min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-white/[0.09] bg-white/[0.04] px-4 text-[13.5px] font-semibold text-white/85 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={changingPassword}
+                  className="press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-[13.5px] font-semibold text-accent-ink disabled:opacity-60"
+                >
+                  {changingPassword && (
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                    />
+                  )}
+                  {changingPassword ? 'Updating…' : 'Update password'}
                 </button>
               </div>
             </form>

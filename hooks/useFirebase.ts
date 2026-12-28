@@ -10,12 +10,18 @@ import {
   deleteUser,
   EmailAuthProvider,
   reauthenticateWithCredential,
+  updatePassword,
 } from 'firebase/auth'
 import { doc, setDoc, onSnapshot, getDoc } from 'firebase/firestore'
 import { auth, db, APP_ID } from '@/lib/firebase'
 import { UserSettings, BookmarkedSource, RecentSource, Source } from '@/lib/types'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
 import { safeStorage } from '@/lib/storage'
+import {
+  hasMeaningfulGuestData,
+  mergeGuestSettings,
+  sanitizeSettingsPatch,
+} from '@/lib/settings-io'
 
 const DEFAULT_SETTINGS: UserSettings = {
   showNSFW: false,
@@ -30,10 +36,33 @@ const DEFAULT_SETTINGS: UserSettings = {
 }
 
 const MAX_RECENTS = 10
+const MAX_RECENT_NOTE_CHARS = 60
 const MODE_KEY = 'perry-hub-mode'
 const SETTINGS_CACHE_PREFIX = 'perry-hub-settings-cache:'
+/** Guest data kept on-device while the sign-in screen is shown, so it can be merged into the account. */
+const GUEST_BACKUP_KEY = 'perry-hub-guest-backup'
 const AUTH_EMAIL_DOMAIN = 'perryhub.app'
 const BOOT_FALLBACK_MS = 5_000
+
+function readGuestBackup(): unknown | null {
+  const raw = safeStorage.getJSON<{ settings?: unknown }>(GUEST_BACKUP_KEY)
+  if (!raw || typeof raw !== 'object') return null
+  const patch = sanitizeSettingsPatch(raw.settings)
+  return Object.keys(patch).length > 0 ? patch : null
+}
+
+function clearGuestBackup(): void {
+  safeStorage.removeItem(GUEST_BACKUP_KEY)
+}
+
+function isWrongCredentialCode(code: string): boolean {
+  return (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/invalid-login-credentials'
+  )
+}
 
 export type AuthResult = { ok: true } | { ok: false; error: string }
 
@@ -240,11 +269,17 @@ export function useFirebase() {
   const [status, setStatus] = useState<'connecting' | 'online' | 'error'>('connecting')
   const [authMode, setAuthMode] = useState<AuthMode>('loading')
   const [perryId, setPerryId] = useState<string | null>(null)
+  const [guestDataPending, setGuestDataPending] = useState(false)
 
   const settingsRef = useRef(settings)
   useEffect(() => {
     settingsRef.current = settings
   }, [settings])
+
+  // Let the sign-in screen mention that guest data will be carried over.
+  useEffect(() => {
+    setGuestDataPending(readGuestBackup() !== null)
+  }, [])
 
   // True while an account deletion is in flight: stops the live settings
   // listener from recreating the freshly deleted cloud doc with defaults.
@@ -340,7 +375,9 @@ export function useFirebase() {
           setSettings(merged)
           safeStorage.setJSON(cacheKey, merged)
         } else {
-          setDoc(ref, DEFAULT_SETTINGS, { merge: true }).catch(() => {})
+          // Create the profile doc without writing any arrays/prefs, so a
+          // concurrent guest→account merge can never be clobbered by defaults.
+          setDoc(ref, { updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {})
         }
       },
       () => {
@@ -383,6 +420,40 @@ export function useFirebase() {
     [getSettingsRef, persistSettingsCache],
   )
 
+  // Merge any guest profile saved when leaving guest mode into the account.
+  // The backup is cleared only after the merged doc is safely written, so a
+  // failed attempt is retried on the next sign-in.
+  const applyGuestBackup = useCallback(
+    async (id: string, path: 'account' | 'guest', uid: string, preferGuestPrefs: boolean) => {
+      const guest = readGuestBackup()
+      if (!guest) return
+      const docPath =
+        path === 'account'
+          ? `artifacts/${APP_ID}/perryusers/${id}/settings/profile`
+          : `artifacts/${APP_ID}/users/${uid}/settings/profile`
+      try {
+        const ref = doc(db, docPath)
+        const snap = await getDoc(ref)
+        const existing: UserSettings = snap.exists()
+          ? { ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) }
+          : DEFAULT_SETTINGS
+        const merged = mergeGuestSettings(existing, guest as Partial<UserSettings>, { preferGuestPrefs })
+        await setDoc(ref, { ...merged, updatedAt: new Date().toISOString() }, { merge: true })
+        // Reflect the merged profile right away (the snapshot listener will
+        // confirm it) and update the offline cache.
+        const cacheKey = SETTINGS_CACHE_PREFIX + (path === 'account' ? id : uid)
+        safeStorage.setJSON(cacheKey, merged)
+        settingsRef.current = merged
+        setSettings(merged)
+        clearGuestBackup()
+        setGuestDataPending(false)
+      } catch (error) {
+        console.warn('[perryhub] guest data merge failed — keeping backup for next sign-in:', error)
+      }
+    },
+    [],
+  )
+
   // Register — create a Firebase Auth account for the Perry Hub ID.
   const register = useCallback(async (rawId: string, password: string): Promise<AuthResult> => {
     // IDs are case-insensitive and always stored lowercase (the derived
@@ -419,6 +490,7 @@ export function useFirebase() {
 
       clearFailures(key)
       safeStorage.setItem(MODE_KEY, 'user')
+      await applyGuestBackup(key, 'account', '', true)
       return { ok: true }
     } catch (error) {
       const code = errorCode(error)
@@ -432,7 +504,7 @@ export function useFirebase() {
       recordFailure(key)
       return { ok: false, error: authErrorMessage(code) }
     }
-  }, [])
+  }, [applyGuestBackup])
 
   // Login — Firebase Auth first, then one-time transparent migration for
   // accounts created before the Firebase Auth migration.
@@ -451,14 +523,11 @@ export function useFirebase() {
       await signInWithEmailAndPassword(auth, email, password)
       clearFailures(key)
       safeStorage.setItem(MODE_KEY, 'user')
+      await applyGuestBackup(key, 'account', '', false)
       return { ok: true }
     } catch (error) {
       const code = errorCode(error)
-      const canTryLegacy =
-        code === 'auth/invalid-credential' ||
-        code === 'auth/user-not-found' ||
-        code === 'auth/wrong-password' ||
-        code === 'auth/invalid-login-credentials'
+      const canTryLegacy = isWrongCredentialCode(code)
 
       if (!canTryLegacy) {
         // Network / throttling / config errors are not wrong credentials, so
@@ -515,24 +584,41 @@ export function useFirebase() {
 
       clearFailures(key)
       safeStorage.setItem(MODE_KEY, 'user')
+      await applyGuestBackup(key, 'account', '', false)
       return { ok: true }
     }
-  }, [])
+  }, [applyGuestBackup])
 
   // Guest
   const continueAsGuest = useCallback(async () => {
     try {
-      await signInAnonymously(auth)
+      const credential = await signInAnonymously(auth)
       safeStorage.setItem(MODE_KEY, 'guest')
       setAuthMode('guest')
+      // Returning to guest mode: restore the data saved when they left it.
+      if (credential.user?.uid) {
+        await applyGuestBackup('', 'guest', credential.user.uid, true)
+      }
     } catch (error) {
       console.error('Guest sign-in error:', error)
       setStatus('error')
     }
-  }, [])
+  }, [applyGuestBackup])
 
   // Logout
   const logout = useCallback(async () => {
+    // Leaving guest mode for the sign-in screen: snapshot the guest profile
+    // locally so the next login/registration can merge it into the account.
+    if (identityRef.current.mode === 'guest' && hasMeaningfulGuestData(settingsRef.current)) {
+      const patch = sanitizeSettingsPatch(settingsRef.current)
+      if (Object.keys(patch).length > 0) {
+        safeStorage.setJSON(GUEST_BACKUP_KEY, {
+          savedAt: new Date().toISOString(),
+          settings: patch,
+        })
+        setGuestDataPending(true)
+      }
+    }
     safeStorage.removeItem(MODE_KEY)
     setPerryId(null)
     setAuthMode('auth')
@@ -666,19 +752,116 @@ export function useFirebase() {
     [settings.bookmarks],
   )
 
-  // Add to recents
+  // Add to recents — keeps a progress note and counts resumed visits.
   const addRecent = useCallback(
     async (source: { url: string; name: string; lang: string; nsfw: number; pkg?: string }) => {
       const existing = settingsRef.current.recents || []
+      const previous = existing.find((r) => r.url === source.url)
       const filtered = existing.filter((r) => r.url !== source.url)
       const updated: RecentSource[] = [
-        { ...source, visitedAt: new Date().toISOString() },
+        {
+          ...source,
+          visitedAt: new Date().toISOString(),
+          visits: (previous?.visits || 1) + 1,
+          ...(previous?.note ? { note: previous.note } : {}),
+        },
         ...filtered,
       ].slice(0, MAX_RECENTS)
 
       await saveSettings({ recents: updated })
     },
     [saveSettings],
+  )
+
+  // Save (or clear) a short progress note such as "Ch. 42" on a recent entry.
+  const updateRecentNote = useCallback(
+    async (url: string, note: string) => {
+      const trimmed = note.trim().replace(/\s+/g, ' ').slice(0, MAX_RECENT_NOTE_CHARS)
+      const existing = settingsRef.current.recents || []
+      let changed = false
+      const updated = existing.map((entry) => {
+        if (entry.url !== url) return entry
+        changed = true
+        if (!trimmed) {
+          const rest = { ...entry }
+          delete rest.note
+          return rest
+        }
+        return { ...entry, note: trimmed }
+      })
+      if (changed) await saveSettings({ recents: updated })
+    },
+    [saveSettings],
+  )
+
+  // Change password — requires the current password (Firebase sensitive op).
+  // Accounts migrated from the legacy store use a namespaced password, so the
+  // fallback re-auth tries that variant before reporting a wrong password.
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<AuthResult> => {
+      const current = auth.currentUser
+      const { mode, perryId: id } = identityRef.current
+      if (!current || mode !== 'user' || !id) {
+        return { ok: false, error: 'Not signed in' }
+      }
+      if (!currentPassword) {
+        return { ok: false, error: 'Enter your current password' }
+      }
+      if (newPassword.length < 6) {
+        return { ok: false, error: 'New password must be at least 6 characters' }
+      }
+      if (newPassword === currentPassword) {
+        return { ok: false, error: 'New password must be different from your current password' }
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return { ok: false, error: "You're offline — check your connection and try again" }
+      }
+
+      const email = current.email || toAuthEmail(id)
+      let reauthed = false
+      try {
+        await reauthenticateWithCredential(current, EmailAuthProvider.credential(email, currentPassword))
+        reauthed = true
+      } catch (error) {
+        const code = errorCode(error)
+        if (isWrongCredentialCode(code)) {
+          try {
+            await reauthenticateWithCredential(
+              current,
+              EmailAuthProvider.credential(email, legacyAuthPassword(currentPassword)),
+            )
+            reauthed = true
+          } catch (legacyError) {
+            const legacyCode = errorCode(legacyError)
+            if (isWrongCredentialCode(legacyCode)) {
+              return { ok: false, error: 'Current password is wrong' }
+            }
+            console.error('[auth] change-password re-auth failed:', legacyCode)
+            return { ok: false, error: authErrorMessage(legacyCode) }
+          }
+        } else {
+          console.error('[auth] change-password re-auth failed:', code)
+          return { ok: false, error: authErrorMessage(code) }
+        }
+      }
+      if (!reauthed) return { ok: false, error: 'Current password is wrong' }
+
+      try {
+        await updatePassword(current, newPassword)
+        return { ok: true }
+      } catch (error) {
+        const code = errorCode(error)
+        if (code === 'auth/weak-password') {
+          return { ok: false, error: 'New password must be at least 6 characters' }
+        }
+        if (code === 'auth/requires-recent-login') {
+          return { ok: false, error: 'Please log in again, then change your password' }
+        }
+        console.error('[auth] updatePassword failed:', code)
+        return { ok: false, error: authErrorMessage(code) }
+      }
+    },
+    [],
   )
 
   return {
@@ -688,13 +871,16 @@ export function useFirebase() {
     status,
     authMode,
     perryId,
+    guestDataPending,
     register,
     login,
     continueAsGuest,
     logout,
     deleteAccount,
+    changePassword,
     toggleBookmark,
     isBookmarked,
     addRecent,
+    updateRecentNote,
   }
 }

@@ -9,14 +9,14 @@ const EXTRA_BLOCKED_CODES = new Set(['HOST_NOT_ALLOWED'])
 const CACHE_TTL_MS = 5 * 60 * 1000
 const cache = new Map<string, { status: SourceHealthStatus; ts: number }>()
 
-function getCached(url: string): SourceHealthStatus | null {
+function getCached(url: string): { status: SourceHealthStatus; ts: number } | null {
   const entry = cache.get(url)
   if (!entry) return null
   if (Date.now() - entry.ts > CACHE_TTL_MS) {
     cache.delete(url)
     return null
   }
-  return entry.status
+  return entry
 }
 
 function setCached(url: string, status: SourceHealthStatus) {
@@ -52,16 +52,16 @@ const SLOW_THRESHOLD_MS = 5_000  // mark as slow if response takes longer than t
 
 export function checkSourceHealth(
   url: string,
-  onResult: (status: SourceHealthStatus) => void
+  onResult: (status: SourceHealthStatus, checkedAt: number) => void
 ): void {
   if (url === '#' || !url.startsWith('http')) {
-    onResult('dead')
+    onResult('dead', Date.now())
     return
   }
 
   const cached = getCached(url)
   if (cached) {
-    onResult(cached)
+    onResult(cached.status, cached.ts)
     return
   }
 
@@ -70,7 +70,7 @@ export function checkSourceHealth(
 
     const finish = (status: SourceHealthStatus) => {
       setCached(url, status)
-      onResult(status)
+      onResult(status, Date.now())
     }
 
     try {
@@ -122,9 +122,20 @@ export function checkSourceHealth(
 // Force recheck — clears cache for a URL and runs fresh check
 export function recheckSourceHealth(
   url: string,
-  onResult: (status: SourceHealthStatus) => void
+  onResult: (status: SourceHealthStatus, checkedAt?: number) => void
 ): void {
   cache.delete(url)
   onResult('checking')
   checkSourceHealth(url, onResult)
+}
+
+/** Drops every cached result so the next check probes upstream again. */
+export function clearSourceHealthCache(): void {
+  cache.clear()
+}
+
+/** Returns the cached status + timestamp without triggering a probe. */
+export function peekSourceHealth(url: string): { status: SourceHealthStatus; checkedAt: number } | null {
+  const cached = getCached(url)
+  return cached ? { status: cached.status, checkedAt: cached.ts } : null
 }

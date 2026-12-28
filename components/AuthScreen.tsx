@@ -7,6 +7,8 @@ interface Props {
   onGuest: () => void
   onLogin: (id: string, password: string) => Promise<AuthResult>
   onRegister: (id: string, password: string) => Promise<AuthResult>
+  /** True when a guest profile is waiting to be merged into the next account. */
+  pendingGuestData?: boolean
 }
 
 type Mode = 'welcome' | 'login' | 'register'
@@ -37,7 +39,7 @@ function EyeIcon({ off = false }: { off?: boolean }) {
   )
 }
 
-export default function AuthScreen({ onGuest, onLogin, onRegister }: Props) {
+export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestData = false }: Props) {
   const [mode, setMode] = useState<Mode>('welcome')
   const [id, setId] = useState('')
   const [password, setPassword] = useState('')
@@ -165,6 +167,21 @@ export default function AuthScreen({ onGuest, onLogin, onRegister }: Props) {
                   : 'Create your Perry Hub ID'}
             </p>
           </div>
+
+          {/* Guest data hand-off notice */}
+          {pendingGuestData && (
+            <div
+              role="status"
+              className="mb-5 flex items-start gap-2.5 rounded-2xl border border-accent/25 bg-accent/[0.08] px-3.5 py-3"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" className="mt-0.5 shrink-0 text-accent">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+              </svg>
+              <p className="min-w-0 flex-1 text-[12px] leading-snug text-white/75">
+                Your guest bookmarks, recents and settings are saved on this device — sign in or create an ID to carry them over.
+              </p>
+            </div>
+          )}
 
           {/* Welcome mode */}
           {mode === 'welcome' && (

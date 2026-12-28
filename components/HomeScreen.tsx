@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type UIEvent } from 'react'
 import {
   BookmarkedSource,
   RecentSource,
@@ -12,6 +12,12 @@ import {
 } from '@/lib/types'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
 import { domainOf, timeAgo } from '@/lib/format'
+import {
+  addRecentSearch,
+  loadRecentSearches,
+  removeRecentSearch,
+  saveRecentSearches,
+} from '@/lib/search-history'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { useOnlineStatus } from '@/hooks/useOnline'
 import SourceIcon from './SourceIcon'
@@ -226,35 +232,66 @@ function RecentCard({
   index,
   mounted,
   onSelect,
+  onOpenDetail,
 }: {
   recent: RecentSource
   index: number
   mounted: boolean
+  /** Quick-resume: opens the source straight away. */
   onSelect: () => void
+  /** Opens the detail sheet (health status, progress note editor). */
+  onOpenDetail: () => void
 }) {
   const name = cleanSourceName(recent.name)
   const when = mounted ? timeAgo(recent.visitedAt) : ''
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="press card animate-rise w-[156px] rounded-2xl p-3 text-left outline-offset-[-2px]"
+    <div
+      className="animate-rise relative w-[156px] shrink-0"
       style={{ animationDuration: '0.24s', animationDelay: `${Math.min(index * 0.03, 0.24)}s` }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <SourceIcon pkg={recent.pkg} name={name} size={46} radius={13} />
+      {/* Tapping the card opens details (progress note, health, open options)… */}
+      <button
+        type="button"
+        onClick={onOpenDetail}
+        className="press card flex h-full w-full flex-col rounded-2xl p-3 text-left outline-offset-[-2px]"
+      >
+        <div className="flex items-center">
+          <SourceIcon pkg={recent.pkg} name={name} size={46} radius={13} />
+        </div>
+        <span className="mt-3 block truncate text-[13px] font-semibold text-white/90">{name}</span>
+        <span className="mt-0.5 block truncate text-[9.5px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: mono }}>
+          {recent.lang ? `${recent.lang.toUpperCase()} · ` : ''}{when || 'Continue'}
+          {recent.visits && recent.visits > 1 ? ` · ${recent.visits}×` : ''}
+        </span>
+        {recent.note ? (
+          <span
+            className="mt-1.5 flex items-center gap-1 rounded-lg bg-accent/[0.12] px-1.5 py-1 text-[10.5px] font-semibold text-accent"
+            title={recent.note}
+          >
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+            <span className="truncate">{recent.note}</span>
+          </span>
+        ) : null}
+      </button>
+
+      {/* …while the play button resumes in one tap. */}
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-label={`Continue ${name}`}
+        className="press absolute right-1.5 top-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-full"
+      >
         <span
           aria-hidden="true"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
         >
           <PlayIcon size={13} />
         </span>
-      </div>
-      <span className="mt-3 block truncate text-[13px] font-semibold text-white/90">{name}</span>
-      <span className="mt-0.5 block truncate text-[9.5px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: mono }}>
-        {recent.lang ? `${recent.lang.toUpperCase()} · ` : ''}{when || 'Continue'}
-      </span>
-    </button>
+      </button>
+    </div>
   )
 }
 
@@ -293,14 +330,58 @@ export default function HomeScreen({
   const [searchLimit, setSearchLimit] = useState(SEARCH_LIMIT)
   const [scrolled, setScrolled] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const [recentSearches, setRecentSearches] = useState<string[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const online = useOnlineStatus()
   const pull = usePullToRefresh(onRefresh)
 
   useEffect(() => {
     setMounted(true)
+    setRecentSearches(loadRecentSearches())
   }, [])
+
+  // Keyboard shortcut: press “/” to jump into the search box.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target) {
+        const tag = target.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      event.preventDefault()
+      searchInputRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const rememberSearch = useCallback((value: string) => {
+    const next = addRecentSearch(loadRecentSearches(), value)
+    if (next.length === 0) return
+    saveRecentSearches(next)
+    setRecentSearches(next)
+  }, [])
+
+  const handleSearchSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    const value = query.trim()
+    if (value) rememberSearch(value)
+  }
+
+  const handleRemoveRecentSearch = (term: string) => {
+    const next = removeRecentSearch(recentSearches, term)
+    saveRecentSearches(next)
+    setRecentSearches(next)
+  }
+
+  const clearRecentSearches = () => {
+    saveRecentSearches([])
+    setRecentSearches([])
+  }
 
   useEffect(() => {
     setSearchLimit(SEARCH_LIMIT)
@@ -486,7 +567,7 @@ export default function HomeScreen({
             </div>
           </div>
 
-          <div role="search" className="flex items-center gap-2.5">
+          <form role="search" className="flex items-center gap-2.5" onSubmit={handleSearchSubmit}>
             <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-white/40">
                 <circle cx="11" cy="11" r="7.5" />
@@ -494,6 +575,7 @@ export default function HomeScreen({
               </svg>
               <label htmlFor="global-search" className="sr-only">Search everything</label>
               <input
+                ref={searchInputRef}
                 id="global-search"
                 type="search"
                 value={query}
@@ -505,7 +587,7 @@ export default function HomeScreen({
                 spellCheck={false}
                 enterKeyHint="search"
                 className="min-w-0 flex-1 bg-transparent text-white/90 outline-none placeholder:text-white/35"
-                style={{ fontSize: 14 }}
+                style={{ fontSize: 16 }}
               />
               {query ? (
                 <button
@@ -520,11 +602,11 @@ export default function HomeScreen({
                 </button>
               ) : null}
             </div>
-          </div>
+          </form>
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-8">
+      <div className="home-content mx-auto w-full max-w-6xl px-4 md:px-8">
         {searching ? (
           /* ── Global search results ─────────────────────────────────────── */
           <div className="pt-4">
@@ -587,7 +669,10 @@ export default function HomeScreen({
                     <button
                       key={item.key}
                       type="button"
-                      onClick={() => onOpenDetail(item.source, origin)}
+                      onClick={() => {
+                        rememberSearch(trimmedQuery)
+                        onOpenDetail(item.source, origin)
+                      }}
                       className="press-sm card flex min-h-[64px] w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left outline-offset-[-2px]"
                     >
                       <SourceIcon
@@ -629,6 +714,47 @@ export default function HomeScreen({
         ) : (
           /* ── Streaming shelf dashboard ─────────────────────────────────── */
           <>
+            {/* Recent searches */}
+            {recentSearches.length > 0 && (
+              <div className="mt-4 flex items-center gap-2 overflow-x-auto no-scrollbar" aria-label="Recent searches">
+                <span className="shrink-0 text-[9.5px] uppercase tracking-[0.16em] text-white/35" style={{ fontFamily: mono }}>
+                  Recent
+                </span>
+                {recentSearches.map((term) => (
+                  <span
+                    key={term}
+                    className="relative inline-flex shrink-0 items-center rounded-full border border-white/[0.08] bg-white/[0.04]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleQueryChange(term)}
+                      className="press-sm flex min-h-[44px] items-center rounded-full pl-3.5 pr-10 text-[12px] text-white/75"
+                    >
+                      {term}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRecentSearch(term)}
+                      aria-label={`Remove “${term}” from recent searches`}
+                      className="press absolute right-0 flex h-11 w-10 items-center justify-center rounded-full text-white/35 hover:text-white/70"
+                    >
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                        <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={clearRecentSearches}
+                  className="press-sm flex min-h-[44px] shrink-0 items-center rounded-full px-2 text-[10px] uppercase tracking-[0.1em] text-white/35 hover:text-white/70"
+                  style={{ fontFamily: mono }}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
             {/* Featured banner */}
             {featured ? (
               <button
@@ -656,7 +782,8 @@ export default function HomeScreen({
                 </div>
                 <div className="relative mt-4 flex items-center justify-between gap-3">
                   <span className="truncate text-[10px] uppercase tracking-[0.12em] text-white/40" style={{ fontFamily: mono }}>
-                    {featured.nsfw ? '18+ · ' : ''}Tap to continue
+                    {featured.nsfw ? '18+ · ' : ''}
+                    {featured.note ? `Resume · ${featured.note}` : 'Tap to continue'}
                   </span>
                   <span className="flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-[12px] font-semibold text-accent-ink">
                     <PlayIcon size={12} /> Continue
@@ -707,6 +834,7 @@ export default function HomeScreen({
                       index={i}
                       mounted={mounted}
                       onSelect={() => onSelect(recent.url, cleanSourceName(recent.name))}
+                      onOpenDetail={() => onOpenDetail(recentToSource(recent), 'recents')}
                     />
                   ))}
                 </div>

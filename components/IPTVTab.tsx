@@ -17,6 +17,8 @@ const mono = 'var(--font-mono), monospace'
 interface Props {
   favorites?: string[]
   onToggleFavorite?: (url: string) => void
+  /** Persists a new favorites order (favorites-first list + up/down controls). */
+  onReorderFavorites?: (favorites: string[]) => void
 }
 
 function useStreamCheck() {
@@ -101,6 +103,7 @@ function ChannelRow({
   index,
   favorite,
   onToggleFavorite,
+  reorder,
 }: {
   channel: Channel
   onPlay: (ch: Channel) => void
@@ -109,6 +112,8 @@ function ChannelRow({
   index: number
   favorite: boolean
   onToggleFavorite?: (url: string) => void
+  /** Present only in the favorites view: index in the saved list + move handler. */
+  reorder?: { index: number; total: number; onMove: (from: number, dir: -1 | 1) => void }
 }) {
   const ref = useRef<HTMLButtonElement>(null)
 
@@ -152,7 +157,9 @@ function ChannelRow({
         ref={ref}
         type="button"
         onClick={() => onPlay(channel)}
-        className="press-sm card flex min-h-[68px] w-full items-center gap-3 rounded-2xl py-2.5 pl-3 pr-12 text-left outline-offset-[-2px]"
+        className={`press-sm card flex min-h-[68px] w-full items-center gap-3 rounded-2xl py-2.5 pl-3 text-left outline-offset-[-2px] ${
+          reorder ? 'pr-[8.5rem]' : 'pr-12'
+        }`}
       >
         {/* Logo (fallback glyph stays underneath if the logo fails to load) */}
         <span
@@ -161,6 +168,9 @@ function ChannelRow({
         >
           <TabGlyph tab="iptv" size={18} />
           {channel.logo ? (
+            // Channel logos come from arbitrary third-party playlist hosts, so
+            // they cannot be routed through next/image's optimizer.
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={channel.logo}
               alt=""
@@ -193,24 +203,54 @@ function ChannelRow({
         </span>
       </button>
 
-      {onToggleFavorite && (
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onToggleFavorite(channel.url) }}
-          aria-label={favorite ? `Remove ${channel.name} from favourites` : `Add ${channel.name} to favourites`}
-          aria-pressed={favorite}
-          className="press absolute right-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full"
-        >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill={favorite ? 'var(--accent)' : 'none'} stroke={favorite ? 'var(--accent)' : 'rgba(255,255,255,0.58)'} strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
-          </svg>
-        </button>
+      {(reorder || onToggleFavorite) && (
+        <div className="absolute right-1 top-1/2 z-10 flex -translate-y-1/2 items-center">
+          {reorder && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); reorder.onMove(reorder.index, -1) }}
+                disabled={reorder.index <= 0}
+                aria-label={`Move ${channel.name} up in favorites`}
+                className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 disabled:opacity-20"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="6 15 12 9 18 15" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); reorder.onMove(reorder.index, 1) }}
+                disabled={reorder.index >= reorder.total - 1}
+                aria-label={`Move ${channel.name} down in favorites`}
+                className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 disabled:opacity-20"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+            </>
+          )}
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onToggleFavorite(channel.url) }}
+              aria-label={favorite ? `Remove ${channel.name} from favourites` : `Add ${channel.name} to favourites`}
+              aria-pressed={favorite}
+              className="press flex h-11 w-11 items-center justify-center rounded-full"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill={favorite ? 'var(--accent)' : 'none'} stroke={favorite ? 'var(--accent)' : 'rgba(255,255,255,0.58)'} strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
+              </svg>
+            </button>
+          )}
+        </div>
       )}
     </div>
   )
 }
 
-export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
+export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFavorites }: Props) {
   const { channels, loading, error, refresh } = useIPTV()
   const { streamStatus, checkStream } = useStreamCheck()
   const [search, setSearch] = useState('')
@@ -225,6 +265,25 @@ export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
   const pull = usePullToRefresh(refresh, !loading)
 
   const favSet = useMemo(() => new Set(favorites), [favorites])
+  const favIndex = useMemo(() => {
+    const map = new Map<string, number>()
+    favorites.forEach((url, i) => map.set(url, i))
+    return map
+  }, [favorites])
+  const channelByUrl = useMemo(() => new Map(channels.map((c) => [c.url, c])), [channels])
+
+  const moveFavorite = useCallback(
+    (from: number, dir: -1 | 1) => {
+      if (!onReorderFavorites) return
+      const to = from + dir
+      if (from < 0 || to < 0 || from >= favorites.length || to >= favorites.length) return
+      const next = favorites.slice()
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      onReorderFavorites(next)
+    },
+    [favorites, onReorderFavorites],
+  )
 
   const groups = useMemo(
     () => Array.from(new Set(channels.map((c) => c.group).filter((v): v is string => Boolean(v)))).sort(),
@@ -239,7 +298,13 @@ export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
   const query = search.trim().toLowerCase()
 
   const filtered = useMemo(() => {
-    return channels.filter((c) => {
+    // In the favorites view, follow the saved favorites order (user-reorderable).
+    const base: Channel[] = favOnly
+      ? favorites
+          .map((url) => channelByUrl.get(url))
+          .filter((c): c is Channel => Boolean(c))
+      : channels
+    return base.filter((c) => {
       if (favOnly && !favSet.has(c.url)) return false
       if (group !== 'all' && c.group !== group) return false
       if (country !== 'all' && c.country !== country) return false
@@ -250,7 +315,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
       }
       return true
     })
-  }, [channels, favOnly, favSet, group, country, query])
+  }, [channels, favorites, channelByUrl, favOnly, favSet, group, country, query])
 
   // Reset pagination when the result set changes (never inside useMemo).
   useEffect(() => {
@@ -319,7 +384,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
               spellCheck={false}
               enterKeyHint="search"
               className="min-w-0 flex-1 bg-transparent text-white/90 outline-none placeholder:text-white/35"
-              style={{ fontSize: 14 }}
+              style={{ fontSize: 16 }}
             />
             {search && (
               <button
@@ -391,7 +456,8 @@ export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
       {/* Channel list */}
       <div
         {...pull.handlers}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-3 md:px-8"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 md:px-8"
+        style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
       >
         <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
 
@@ -457,9 +523,24 @@ export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
                   onVisible={checkStream}
                   favorite={favSet.has(channel.url)}
                   onToggleFavorite={onToggleFavorite}
+                  reorder={
+                    favOnly && onReorderFavorites && favorites.length > 1 && favIndex.has(channel.url)
+                      ? {
+                          index: favIndex.get(channel.url)!,
+                          total: favorites.length,
+                          onMove: moveFavorite,
+                        }
+                      : undefined
+                  }
                 />
               ))}
             </div>
+
+            {favOnly && favorites.length > 1 && onReorderFavorites && (
+              <p className="mt-3 text-center text-[9.5px] uppercase tracking-[0.12em] text-white/35" style={{ fontFamily: mono }}>
+                Use the arrows on a channel to reorder favorites
+              </p>
+            )}
 
             {filtered.length > limit && (
               <button

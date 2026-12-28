@@ -21,15 +21,23 @@
   color-scheme: dark;
 }
 
-/* UI chrome accent — per-section colours (manga/anime/alt/iptv) stay fixed. */
+/* UI chrome accent — per-section colours (manga/anime/alt/iptv) stay fixed.
+   The page background carries a whisper of the accent so the browser chrome
+   (theme-color, kept in sync from lib/pwa.ts) blends into the app. */
 :root[data-accent='orange'] {
   --accent-rgb: 255 140 66;
   --accent-ink: #1c0d02;
+  --bg: #0a0705;
+  --surface: #130d08;
+  --surface-2: #1c130c;
 }
 
 :root[data-accent='violet'] {
   --accent-rgb: 167 139 250;
   --accent-ink: #130a26;
+  --bg: #08060c;
+  --surface: #100d17;
+  --surface-2: #181324;
 }
 
 /* True-black OLED background. */
@@ -79,6 +87,44 @@ body {
 .app-shell {
   background: var(--bg);
   color: var(--text-primary);
+}
+
+/* Floating dock surface: blurred translucent top lets content peek underneath,
+   then fades into the page background so the bottom edge is part of the dock. */
+.dock-surface {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 32%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(17, 32, 34, 0.82) 0%, rgba(11, 20, 21, 0.92) 42%, var(--bg) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 -18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+:root[data-amoled='true'] .dock-surface {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.015) 32%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(18, 18, 18, 0.86) 0%, rgba(10, 10, 10, 0.94) 42%, #000 100%);
+}
+
+/* Home scroll content clears the floating dock on phones (extra bottom room
+   includes the safe area); on desktop the dock is hidden. */
+.home-content {
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .home-content {
+    padding-bottom: 2.5rem;
+  }
+}
+
+/* "New version ready" pill: floats above the dock on phones, near the
+   bottom edge on desktop; always clears the home indicator. */
+.sw-update-pill {
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 16px));
+}
+@media (max-width: 767px) {
+  .sw-update-pill {
+    bottom: calc(env(safe-area-inset-bottom) + 92px);
+  }
 }
 
 /* Frosted chrome — top nav, sticky bars, tab bar, sheets. */

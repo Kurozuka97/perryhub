@@ -4,6 +4,7 @@ import Script from 'next/script'
 import './globals.css'
 import ErrorBoundary from '@/components/ErrorBoundary'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
+import { buildSplashScreens, DEFAULT_THEME_COLOR } from '@/lib/pwa'
 
 // Self-hosted at build time (no render-blocking @import waterfall, works offline).
 const fontDisplay = Bebas_Neue({
@@ -42,6 +43,9 @@ export const metadata: Metadata = {
     // the page fills the rest of the screen edge-to-edge, including the home
     // indicator area.
     statusBarStyle: 'black',
+    // Launch images for every common iPhone / iPad size, so opening the Home
+    // Screen app shows the dark brand screen instead of a white flash.
+    startupImage: buildSplashScreens().map(({ url, media }) => ({ url, media })),
   },
   icons: {
     icon: [
@@ -56,7 +60,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#05090a',
+  themeColor: DEFAULT_THEME_COLOR,
   colorScheme: 'dark',
 }
 

@@ -1,21 +1,23 @@
 'use client'
 import { Source, Tab, TAB_META } from '@/lib/types'
-import { useState, useEffect, useRef, memo } from 'react'
+import { useState, useEffect, useRef, useCallback, memo } from 'react'
 import { checkSourceHealth, recheckSourceHealth, SourceHealthStatus } from '@/lib/source-health'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
-import { domainOf } from '@/lib/format'
+import { domainOf, timeAgoShort } from '@/lib/format'
 import SourceIcon from './SourceIcon'
 
 interface Props {
   source: Source
   index: number
-  /** Only 'anime' triggers upstream health probing (the source may restrict embedding). */
+  /** Repo section; repo cards probe health on scroll. Bookmarks pass no tab. */
   tab?: Tab
   variant?: 'grid' | 'list'
   /** Opens the source detail sheet. */
   onOpen: (source: Source, tab?: Tab) => void
   onBookmark?: (source: Source) => void
   bookmarked?: boolean
+  /** Bumped by the Vault's “Re-test all” button to force visible cards to re-check. */
+  healthEpoch?: number
 }
 
 const mono = 'var(--font-mono), monospace'
@@ -28,8 +30,28 @@ const BADGE: Record<SourceHealthStatus, { dot: string; text: string; label: stri
   dead:     { dot: '#f87171', text: '#f87171', label: 'Dead link' },
 }
 
-function HealthBadge({ status, onRecheck }: { status: SourceHealthStatus; onRecheck: () => void }) {
+// Tight grid cards use short labels so the age and recheck button still fit.
+const SHORT_LABEL: Record<SourceHealthStatus, string> = {
+  checking: 'Checking…',
+  ok: 'Direct OK',
+  slow: 'Slow',
+  blocked: 'New tab',
+  dead: 'Dead',
+}
+
+function HealthBadge({
+  status,
+  checkedAt,
+  onRecheck,
+  compact = false,
+}: {
+  status: SourceHealthStatus
+  checkedAt: number | null
+  onRecheck: () => void
+  compact?: boolean
+}) {
   const b = BADGE[status]
+  const age = checkedAt && status !== 'checking' ? timeAgoShort(checkedAt) : ''
   return (
     <div className="mt-2 flex items-center gap-1.5">
       <span
@@ -45,7 +67,8 @@ function HealthBadge({ status, onRecheck }: { status: SourceHealthStatus; onRech
         className="truncate text-[9.5px] uppercase tracking-[0.08em]"
         style={{ fontFamily: mono, color: b.text }}
       >
-        {b.label}
+        {compact ? SHORT_LABEL[status] : b.label}
+        {age ? <span className="text-white/30"> · {age}</span> : null}
       </span>
       {status !== 'checking' && (
         <button
@@ -97,27 +120,46 @@ function BookmarkButton({
   )
 }
 
-function SourceCard({ source, index, tab, variant = 'grid', onOpen, onBookmark, bookmarked = false }: Props) {
+function SourceCard({
+  source,
+  index,
+  tab,
+  variant = 'grid',
+  onOpen,
+  onBookmark,
+  bookmarked = false,
+  healthEpoch = 0,
+}: Props) {
   const url = getValidSourceUrl(source) || '#'
   const name = cleanSourceName(source.name)
   const domain = domainOf(url === '#' ? '' : url)
-  const [health, setHealth] = useState<SourceHealthStatus | null>(
-    tab === 'anime' && variant === 'grid' ? 'checking' : null,
-  )
+  const [health, setHealth] = useState<SourceHealthStatus | null>(null)
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const startedRef = useRef(false)
+  const epochRef = useRef(healthEpoch)
   const meta = tab ? TAB_META[tab] : null
 
-  const handleRecheck = () => {
-    setHealth('checking')
-    recheckSourceHealth(url, setHealth)
-  }
+  const runCheck = useCallback(
+    (force: boolean) => {
+      setHealth('checking')
+      const onResult = (status: SourceHealthStatus, at?: number) => {
+        setHealth(status)
+        if (status !== 'checking' && typeof at === 'number') setCheckedAt(at)
+      }
+      if (force) recheckSourceHealth(url, onResult)
+      else checkSourceHealth(url, onResult)
+    },
+    [url],
+  )
+
+  const handleRecheck = () => runCheck(true)
 
   // Health checks fire only when the card scrolls into view — never for
   // off-screen cards (opening a tab with 1k sources would otherwise issue
   // hundreds of upstream fetches at once).
   useEffect(() => {
-    if (tab !== 'anime' || variant !== 'grid' || startedRef.current) return
+    if (!tab || startedRef.current) return
     const el = rootRef.current
     if (!el) return
 
@@ -126,14 +168,21 @@ function SourceCard({ source, index, tab, variant = 'grid', onOpen, onBookmark, 
         if (entry.isIntersecting) {
           startedRef.current = true
           observer.disconnect()
-          checkSourceHealth(url, setHealth)
+          runCheck(false)
         }
       },
-      { rootMargin: '300px 0px' },
+      { rootMargin: '240px 0px' },
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [url, tab, variant])
+  }, [tab, runCheck])
+
+  // “Re-test all”: cards already being tracked re-probe on every epoch bump.
+  useEffect(() => {
+    if (epochRef.current === healthEpoch) return
+    epochRef.current = healthEpoch
+    if (startedRef.current) runCheck(true)
+  }, [healthEpoch, runCheck])
 
   const delay = { animationDuration: '0.22s', animationDelay: `${Math.min(index * 0.018, 0.36)}s` }
 
@@ -163,6 +212,9 @@ function SourceCard({ source, index, tab, variant = 'grid', onOpen, onBookmark, 
               {domain}
               {source.lang ? ` · ${source.lang.toUpperCase()}` : ''}
             </span>
+            {health && (
+              <HealthBadge status={health} checkedAt={checkedAt} onRecheck={handleRecheck} />
+            )}
           </span>
           {source.nsfw ? (
             <span
@@ -208,7 +260,7 @@ function SourceCard({ source, index, tab, variant = 'grid', onOpen, onBookmark, 
 
         <p className="mt-2.5 truncate text-[10.5px] text-white/45" style={{ fontFamily: mono }}>{domain}</p>
 
-        {health && <HealthBadge status={health} onRecheck={handleRecheck} />}
+        {health && <HealthBadge status={health} checkedAt={checkedAt} onRecheck={handleRecheck} compact />}
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-3">
           <span

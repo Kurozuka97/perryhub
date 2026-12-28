@@ -9,7 +9,7 @@ import {
   recheckSourceHealth,
   type SourceHealthStatus,
 } from '@/lib/source-health'
-import { domainOf } from '@/lib/format'
+import { domainOf, timeAgo } from '@/lib/format'
 import { useDialog } from '@/hooks/useDialog'
 import SourceIcon from './SourceIcon'
 
@@ -23,6 +23,10 @@ interface Props {
   onOpenEmbedded: (url: string, name: string) => void
   onBookmark: (source: Source) => void
   isBookmarked: (url: string) => boolean
+  /** Existing progress note when viewing a recent entry. */
+  recentNote?: string
+  /** Persists a progress note on a recent entry (e.g. "Ch. 42"). */
+  onSaveRecentNote?: (url: string, note: string) => Promise<void> | void
 }
 
 const HEALTH: Record<SourceHealthStatus, { dot: string; text: string; label: string; hint: string }> = {
@@ -69,6 +73,8 @@ function SheetContent({
   onOpenEmbedded,
   onBookmark,
   isBookmarked,
+  recentNote,
+  onSaveRecentNote,
 }: Props & { source: Source }) {
   const sheetRef = useRef<HTMLDivElement>(null)
   useDialog(true, onClose, sheetRef)
@@ -80,6 +86,7 @@ function SheetContent({
   const meta = origin && origin !== 'recents' ? TAB_META[origin] : null
 
   const [health, setHealth] = useState<SourceHealthStatus>('checking')
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
   useEffect(() => {
     let alive = true
     if (!hasUrl) {
@@ -87,8 +94,11 @@ function SheetContent({
       return
     }
     setHealth('checking')
-    checkSourceHealth(url, (status) => {
-      if (alive) setHealth(status)
+    setCheckedAt(null)
+    checkSourceHealth(url, (status, at) => {
+      if (!alive) return
+      setHealth(status)
+      if (typeof at === 'number') setCheckedAt(at)
     })
     return () => {
       alive = false
@@ -97,7 +107,32 @@ function SheetContent({
 
   const handleRecheck = () => {
     if (!hasUrl) return
-    recheckSourceHealth(url, setHealth)
+    recheckSourceHealth(url, (status, at) => {
+      setHealth(status)
+      if (status !== 'checking') setCheckedAt(typeof at === 'number' ? at : Date.now())
+    })
+  }
+
+  // Progress note (recents only)
+  const [note, setNote] = useState(recentNote || '')
+  const [noteState, setNoteState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const noteTimer = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (noteTimer.current) window.clearTimeout(noteTimer.current)
+    }
+  }, [])
+  const handleSaveNote = async () => {
+    if (!onSaveRecentNote || !hasUrl || noteState === 'saving') return
+    setNoteState('saving')
+    try {
+      await onSaveRecentNote(url, note)
+      setNoteState('saved')
+      if (noteTimer.current) window.clearTimeout(noteTimer.current)
+      noteTimer.current = window.setTimeout(() => setNoteState('idle'), 2200)
+    } catch {
+      setNoteState('error')
+    }
   }
 
   const handleEmbedded = () => {
@@ -218,7 +253,12 @@ function SheetContent({
           <div className="min-w-0 flex-1">
             <p className="text-[9.5px] uppercase tracking-[0.16em] text-white/35" style={{ fontFamily: mono }}>Availability</p>
             <p className="mt-0.5 truncate text-[13px] font-medium" style={{ color: b.text }} aria-live="polite">{b.label}</p>
-            <p className="truncate text-[11px] text-white/35">{b.hint}</p>
+            <p className="truncate text-[11px] text-white/35">
+              {b.hint}
+              {checkedAt && health !== 'checking'
+                ? ` · checked ${timeAgo(new Date(checkedAt).toISOString())}`
+                : ''}
+            </p>
           </div>
           {health !== 'checking' && hasUrl && (
             <button
@@ -234,6 +274,54 @@ function SheetContent({
 
         {/* Description */}
         <p className="mt-4 px-5 text-[13.5px] leading-relaxed text-white/60">{description}</p>
+
+        {/* Progress note — only for entries on the Continue shelf */}
+        {origin === 'recents' && onSaveRecentNote && hasUrl && (
+          <form
+            className="mx-5 mt-4 rounded-2xl border border-white/[0.06] bg-white/[0.035] p-3.5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleSaveNote()
+            }}
+          >
+            <label
+              htmlFor="recent-progress-note"
+              className="block px-0.5 text-[9.5px] uppercase tracking-[0.16em] text-white/35"
+              style={{ fontFamily: mono }}
+            >
+              Progress note
+            </label>
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                id="recent-progress-note"
+                type="text"
+                value={note}
+                onChange={(e) => {
+                  setNote(e.target.value.slice(0, 60))
+                  if (noteState !== 'idle') setNoteState('idle')
+                }}
+                placeholder="e.g. Ch. 42 · S2 E5"
+                maxLength={60}
+                autoCapitalize="sentences"
+                autoComplete="off"
+                enterKeyHint="done"
+                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-[16px] text-white/95 outline-none placeholder:text-white/25 focus:border-accent/50"
+              />
+              <button
+                type="submit"
+                disabled={noteState === 'saving'}
+                className="press flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-accent-ink disabled:opacity-60"
+              >
+                {noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : 'Save'}
+              </button>
+            </div>
+            <p className="mt-1.5 px-0.5 text-[11px] leading-snug text-white/35" aria-live="polite">
+              {noteState === 'error'
+                ? 'Could not save the note — try again.'
+                : 'Shown on your Continue shelf so you know where you left off.'}
+            </p>
+          </form>
+        )}
 
         {/* Actions */}
         <div className="mt-5 space-y-2.5 px-5">

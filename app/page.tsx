@@ -9,10 +9,11 @@ import AuthScreen from '@/components/AuthScreen'
 import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailSheet'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
-import { Source, VaultTab } from '@/lib/types'
+import { Source, VAULT_TABS, VaultTab } from '@/lib/types'
 import { DEAD_CODES, DIRECT_FALLBACK_CODES } from '@/lib/proxy-codes'
 import { getValidSourceUrl } from '@/lib/source-utils'
 import { isPublicHttpUrl } from '@/lib/net'
+import { themeColorFor } from '@/lib/pwa'
 
 // Heavy, always-mounted overlays are split out of the initial bundle.
 const VaultModal = dynamic(() => import('@/components/VaultModal'))
@@ -37,15 +38,16 @@ function dnsQuery(dnsProvider: string): string {
 export default function Home() {
   const {
     user, settings, saveSettings, status,
-    authMode, perryId,
-    register, login, continueAsGuest, logout, deleteAccount,
-    toggleBookmark, isBookmarked, addRecent,
+    authMode, perryId, guestDataPending,
+    register, login, continueAsGuest, logout, deleteAccount, changePassword,
+    toggleBookmark, isBookmarked, addRecent, updateRecentNote,
   } = useFirebase()
   const { repos, loading, refresh } = useRepos()
 
   const [vaultOpen, setVaultOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [vaultInitialTab, setVaultInitialTab] = useState<VaultTab>('manga')
+  const pendingShortcutRef = useRef<VaultTab | null>(null)
   const [detail, setDetail] = useState<{ source: Source; origin?: DetailOrigin } | null>(null)
   // iframeSrc is the fully-resolved URL set only after proxy/direct decision is made
   const [iframeSrc, setIframeSrc] = useState('')
@@ -67,8 +69,41 @@ export default function Home() {
     else delete root.dataset.amoled
 
     const themeMeta = document.querySelector('meta[name="theme-color"]')
-    if (themeMeta) themeMeta.setAttribute('content', settings.amoled ? '#000000' : '#05090a')
-  }, [settings.accent, settings.amoled])
+    if (themeMeta) themeMeta.setAttribute('content', themeColorFor(settings))
+  }, [settings])
+
+  // Home Screen shortcuts (`/?open=iptv` etc.) — remember the requested tab
+  // and open the Vault once the user is signed in. The URL parameter is only
+  // stripped once the shortcut is actually handled, so a reload on the
+  // sign-in screen keeps the shortcut alive.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const open = params.get('open')
+    if (!open || !(VAULT_TABS as readonly string[]).includes(open)) return
+    pendingShortcutRef.current = open as VaultTab
+  }, [])
+
+  useEffect(() => {
+    if (!pendingShortcutRef.current) return
+    if (authMode !== 'guest' && authMode !== 'user') return
+    const tab = pendingShortcutRef.current
+    pendingShortcutRef.current = null
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      if (params.has('open')) {
+        params.delete('open')
+        const query = params.toString()
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+        )
+      }
+    }
+    setVaultInitialTab(tab)
+    setVaultOpen(true)
+  }, [authMode])
 
   const handleSelect = useCallback(
     async (url: string, name: string) => {
@@ -322,9 +357,13 @@ export default function Home() {
         onGuest={continueAsGuest}
         onLogin={login}
         onRegister={register}
+        pendingGuestData={guestDataPending}
       />
     )
   }
+
+  const detailUrl = detail ? getValidSourceUrl(detail.source) || '' : ''
+  const detailRecent = detail ? (settings.recents || []).find((entry) => entry.url === detailUrl) : undefined
 
   return (
     <MotionConfig reducedMotion="user">
@@ -469,6 +508,7 @@ export default function Home() {
           authMode={authMode}
           onLogout={logout}
           onDeleteAccount={handleDeleteAccount}
+          onChangePassword={changePassword}
           onCacheCleared={refresh}
         />
 
@@ -476,6 +516,8 @@ export default function Home() {
           source={detail?.source || null}
           origin={detail?.origin}
           preferExternal={!!settings.preferExternal}
+          recentNote={detailRecent?.note}
+          onSaveRecentNote={updateRecentNote}
           onClose={closeDetail}
           onOpenEmbedded={handleOpenEmbedded}
           onBookmark={handleBookmark}

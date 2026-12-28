@@ -1,5 +1,5 @@
 /* Perry Hub service worker — offline app shell + static asset cache. */
-const VERSION = 'perryhub-v1'
+const VERSION = 'perryhub-v2'
 const STATIC_CACHE = `${VERSION}-static`
 const SHELL_CACHE = `${VERSION}-shell`
 const OFFLINE_URL = '/offline.html'
@@ -24,11 +24,16 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
+})
+
 function isStaticAsset(pathname) {
   return (
     pathname.startsWith('/_next/static/') ||
     pathname.startsWith('/icon-') ||
     pathname.startsWith('/apple-touch-icon') ||
+    pathname.startsWith('/splash/') ||
     pathname === '/manifest.webmanifest' ||
     pathname === '/favicon.ico'
   )

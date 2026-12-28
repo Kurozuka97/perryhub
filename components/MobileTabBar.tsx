@@ -10,31 +10,28 @@ interface Props {
 const mono = 'var(--font-mono), monospace'
 
 /**
- * Thumb-reachable dock shown on phones on the home screen.
+ * Thumb-reachable floating dock shown on phones on the home screen.
  *
- * It is a full-bleed shelf that runs all the way to the bottom edge and whose
- * surface fades into the page background (`--bg`) underneath: the home
- * indicator / safe-area strip is part of the dock surface, not empty space
- * below the icons. Should iOS ever paint a system strip under the web view,
- * that strip uses the same `--bg` colour and blends into the fade seamlessly.
+ * It floats over the scrolling home content (blurred translucent top, rounded
+ * corners) and its surface fades into the page background (`--bg`) all the
+ * way to the bottom edge: the home indicator / safe-area strip is part of the
+ * dock, not empty space below the icons. Should iOS ever paint a system strip
+ * under the web view, `--bg` matches it (black in AMOLED mode) seamlessly.
  */
 export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
   return (
     <nav
       aria-label="Primary"
-      className="relative z-40 shrink-0 md:hidden"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-3 md:hidden"
       style={{
-        paddingLeft: 'max(10px, env(safe-area-inset-left))',
-        paddingRight: 'max(10px, env(safe-area-inset-right))',
+        paddingLeft: 'max(12px, env(safe-area-inset-left))',
+        paddingRight: 'max(12px, env(safe-area-inset-right))',
       }}
     >
       <div
-        className="relative overflow-hidden rounded-t-[26px] border-x border-t border-white/[0.09]"
+        className="dock-surface pointer-events-auto relative overflow-hidden rounded-t-[26px] border-x border-t border-white/[0.09]"
         style={{
           paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
-          background:
-            'linear-gradient(180deg, rgba(255,255,255,0.085) 0%, rgba(255,255,255,0.022) 34%, rgba(255,255,255,0) 64%), linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 40%, var(--bg) 100%)',
-          boxShadow: '0 -16px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.07)',
         }}
       >
         <div className="flex items-stretch gap-1 px-1.5 pt-1.5">

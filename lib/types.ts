@@ -26,6 +26,10 @@ export interface RecentSource {
   nsfw: number
   pkg?: string
   visitedAt: string
+  /** How many times this source was opened (for “resumed N times”). */
+  visits?: number
+  /** Optional user progress note, e.g. "Ch. 42" or "S2 E5". */
+  note?: string
 }
 
 export type AccentId = 'teal' | 'orange' | 'violet'

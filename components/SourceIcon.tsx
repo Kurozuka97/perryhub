@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import Image from 'next/image'
 
 /** Keiyoushi extension icon URL derived from an extension package id. */
 export function getSourceIconUrl(pkg?: string): string | null {
@@ -48,11 +49,12 @@ export default function SourceIcon({
       }}
     >
       {showImage ? (
-        <img
+        <Image
           src={iconUrl}
           alt=""
           width={size}
           height={size}
+          unoptimized
           loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}

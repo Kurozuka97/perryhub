@@ -1,5 +1,6 @@
 'use client'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Tab,
@@ -11,13 +12,26 @@ import {
   TAB_META,
 } from '@/lib/types'
 import SourceCard from './SourceCard'
-import IPTVTab from './IPTVTab'
 import PullIndicator from './PullIndicator'
 import { useDialog } from '@/hooks/useDialog'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { getValidSourceUrl } from '@/lib/source-utils'
 import { safeStorage } from '@/lib/storage'
+import { clearSourceHealthCache } from '@/lib/source-health'
 import type { DetailOrigin } from './SourceDetailSheet'
+
+// IPTV (player, HLS, playlist code) is split into its own chunk and only
+// fetched when the IPTV tab is opened.
+const IPTVTab = dynamic(() => import('./IPTVTab'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-6 pt-3 md:px-8" aria-hidden="true">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="h-[68px] animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.03]" />
+      ))}
+    </div>
+  ),
+})
 
 interface Props {
   open: boolean
@@ -145,9 +159,26 @@ export default function VaultModal({
   const [sort, setSort] = useState<SortOption>('default')
   const [view, setView] = useState<ViewMode>(readView)
   const [limit, setLimit] = useState(PAGE_SIZE)
+  const [healthEpoch, setHealthEpoch] = useState(0)
+  const [retesting, setRetesting] = useState(false)
+  const retestTimer = useRef<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
 
   useDialog(open, onClose, dialogRef)
+
+  useEffect(() => {
+    return () => {
+      if (retestTimer.current) window.clearTimeout(retestTimer.current)
+    }
+  }, [])
+
+  const handleRetestAll = useCallback(() => {
+    clearSourceHealthCache()
+    setHealthEpoch((epoch) => epoch + 1)
+    setRetesting(true)
+    if (retestTimer.current) window.clearTimeout(retestTimer.current)
+    retestTimer.current = window.setTimeout(() => setRetesting(false), 2200)
+  }, [])
 
   useEffect(() => {
     if (open && initialTab) setActiveTab(initialTab)
@@ -261,6 +292,13 @@ export default function VaultModal({
     [settings.iptvFavorites, onSave],
   )
 
+  const reorderIptvFavorites = useCallback(
+    (next: string[]) => {
+      onSave({ iptvFavorites: next })
+    },
+    [onSave],
+  )
+
   const handleTabClick = (tab: VaultTab) => {
     setActiveTab(tab)
     if (searchInput || search) {
@@ -364,7 +402,11 @@ export default function VaultModal({
             </div>
 
             {activeTab === 'iptv' && !isSearching ? (
-              <IPTVTab favorites={settings.iptvFavorites || []} onToggleFavorite={toggleIptvFavorite} />
+              <IPTVTab
+                favorites={settings.iptvFavorites || []}
+                onToggleFavorite={toggleIptvFavorite}
+                onReorderFavorites={reorderIptvFavorites}
+              />
             ) : (
               <>
                 {/* Search + layout toggle */}
@@ -388,7 +430,7 @@ export default function VaultModal({
                         spellCheck={false}
                         enterKeyHint="search"
                         className="min-w-0 flex-1 bg-transparent text-white/90 outline-none placeholder:text-white/35"
-                        style={{ fontSize: 14 }}
+                        style={{ fontSize: 16 }}
                       />
                       {searchInput && (
                         <button
@@ -457,6 +499,37 @@ export default function VaultModal({
                         </Chip>
                       ))}
 
+                      {!showsBookmarksTab && (
+                        <>
+                          <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-white/[0.08]" />
+                          <button
+                            type="button"
+                            onClick={handleRetestAll}
+                            disabled={retesting}
+                            className="press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-accent/25 bg-accent/[0.08] px-3.5 text-[10.5px] uppercase tracking-[0.08em] text-accent disabled:opacity-60"
+                            style={{ fontFamily: mono }}
+                          >
+                            <svg
+                              width="11"
+                              height="11"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                              className={retesting ? 'animate-spin-slow' : undefined}
+                            >
+                              <path d="M23 4v6h-6" />
+                              <path d="M1 20v-6h6" />
+                              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                            </svg>
+                            {retesting ? 'Re-testing…' : 'Re-test health'}
+                          </button>
+                        </>
+                      )}
+
                       {!showsBookmarksTab && langs.length > 0 && (
                         <>
                           <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-white/[0.08]" />
@@ -511,6 +584,7 @@ export default function VaultModal({
                                       onOpen={(s) => onOpenDetail(s, group.tab)}
                                       onBookmark={onBookmark}
                                       bookmarked={isBookmarked(url)}
+                                      healthEpoch={healthEpoch}
                                     />
                                   )
                                 })}
@@ -572,6 +646,7 @@ export default function VaultModal({
                               onOpen={(s) => onOpenDetail(s, listOrigin)}
                               onBookmark={onBookmark}
                               bookmarked={isBookmarked(url)}
+                              healthEpoch={healthEpoch}
                             />
                           )
                         })}
