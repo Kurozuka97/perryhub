@@ -344,6 +344,19 @@ export default function SettingsPanel({
                     </div>
                   </div>
                 </div>
+                {!isUser && (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="press relative mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink"
+                  >
+                    Sign in or create ID
+                    <Icon size={15}>
+                      <path d="M5 12h14" />
+                      <path d="m13 6 6 6-6 6" />
+                    </Icon>
+                  </button>
+                )}
               </div>
 
               {/* Appearance */}
@@ -525,12 +538,12 @@ export default function SettingsPanel({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-medium leading-snug">
-                      {isUser ? 'Log out' : 'Leave guest mode'}
+                      {isUser ? 'Log out' : 'Sign in or create ID'}
                     </span>
                     <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
                       {isUser
                         ? 'Sign out on this device. Your cloud settings stay safe.'
-                        : 'Return to the sign-in screen to use an account.'}
+                        : 'Leave guest mode and return to the sign-in screen.'}
                     </span>
                   </span>
                 </button>

@@ -34,6 +34,8 @@ interface Props {
   cloudStatus: 'connecting' | 'online' | 'error'
   perryId?: string | null
   authMode: 'loading' | 'auth' | 'guest' | 'user'
+  /** Guest mode only: leave the guest session and open the sign-in screen. */
+  onSignIn?: () => void
 }
 
 type SearchKind = Tab | 'bookmarks' | 'recents'
@@ -284,6 +286,7 @@ export default function HomeScreen({
   cloudStatus,
   perryId,
   authMode,
+  onSignIn,
 }: Props) {
   const [query, setQuery] = useState('')
   const [chip, setChip] = useState<SearchChip>('all')
@@ -444,6 +447,19 @@ export default function HomeScreen({
             <p className="mt-3 max-w-md text-[12.5px] leading-relaxed text-white/45">
               Anime, manga, novels and live TV — one clean shelf.
             </p>
+            {authMode === 'guest' && onSignIn ? (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="press mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-4 text-[12px] font-semibold text-accent"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+                </svg>
+                Sign in or create ID
+              </button>
+            ) : null}
           </div>
           <div className="pt-0.5">
             <VaultStatusChip online={vaultOnline} />

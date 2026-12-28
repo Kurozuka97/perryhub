@@ -423,6 +423,7 @@ export default function Home() {
                 cloudStatus={status}
                 perryId={perryId}
                 authMode={authMode}
+                onSignIn={logout}
               />
               {/* Bottom navigation — hidden while a source is embedded */}
               <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} />

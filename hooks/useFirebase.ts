@@ -50,6 +50,17 @@ export type AuthResult = { ok: true } | { ok: false; error: string }
 
 /** Perry Hub IDs are 3–30 chars: letters, numbers, dot, underscore, hyphen. */
 export const PERRY_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,29}$/
+export const PERRY_ID_HINT =
+  'ID must be 3–30 characters: letters, numbers, dots, underscores or hyphens (no spaces or @).'
+
+/**
+ * Stricter than the raw pattern: Firebase Auth rejects e-mail addresses with
+ * consecutive dots or a trailing dot, so those IDs would fail at sign-up with
+ * a confusing auth/invalid-email error. Reject them up front instead.
+ */
+export function isValidPerryId(id: string): boolean {
+  return PERRY_ID_PATTERN.test(id) && !id.includes('..') && !id.endsWith('.')
+}
 
 function toAuthEmail(id: string): string {
   return `${id.toLowerCase()}@${AUTH_EMAIL_DOMAIN}`
@@ -169,9 +180,15 @@ function authErrorMessage(code: string): string {
     case 'auth/too-many-requests':
       return 'Too many attempts — try again later'
     case 'auth/weak-password':
-      return 'Password is too weak'
+      return 'Password must be at least 6 characters'
     case 'auth/invalid-email':
-      return 'ID must be 3–30 chars (letters, numbers, . _ -)'
+      return PERRY_ID_HINT
+    case 'auth/missing-password':
+      return 'Enter your password'
+    case 'auth/user-disabled':
+      return 'This account has been disabled'
+    case 'auth/unauthorized-domain':
+      return 'Sign-in is not allowed from this address yet'
     default:
       return 'Something went wrong — try again'
   }
@@ -358,10 +375,12 @@ export function useFirebase() {
 
   // Register — create a Firebase Auth account for the Perry Hub ID.
   const register = useCallback(async (rawId: string, password: string): Promise<AuthResult> => {
-    const id = rawId.trim()
-    const key = id.toLowerCase()
-    if (!PERRY_ID_PATTERN.test(id)) {
-      return { ok: false, error: 'ID must be 3–30 chars (letters, numbers, . _ -)' }
+    // IDs are case-insensitive and always stored lowercase (the derived
+    // Firebase Auth e-mail is lowercase, and the greeting reads it from there).
+    const id = rawId.trim().toLowerCase()
+    const key = id
+    if (!isValidPerryId(id)) {
+      return { ok: false, error: PERRY_ID_HINT }
     }
     if (password.length < 6) {
       return { ok: false, error: 'Password must be at least 6 characters' }
@@ -404,9 +423,10 @@ export function useFirebase() {
   // Login — Firebase Auth first, then one-time transparent migration for
   // accounts created before the Firebase Auth migration.
   const login = useCallback(async (rawId: string, password: string): Promise<AuthResult> => {
-    const id = rawId.trim()
-    const key = id.toLowerCase()
-    if (!PERRY_ID_PATTERN.test(id)) {
+    const raw = rawId.trim()
+    const id = raw.toLowerCase()
+    const key = id
+    if (!isValidPerryId(id)) {
       return { ok: false, error: 'Wrong ID or password' }
     }
     if (isLockedOut(key)) return { ok: false, error: 'Too many attempts — try again later' }
@@ -427,12 +447,13 @@ export function useFirebase() {
         code === 'auth/invalid-login-credentials'
 
       if (!canTryLegacy) {
+        console.error('[auth] login failed:', code)
         recordFailure(key)
         return { ok: false, error: authErrorMessage(code) }
       }
 
       // --- Legacy migration path ---
-      const legacy = await readLegacyAccount(id)
+      const legacy = (await readLegacyAccount(raw)) || (raw !== id ? await readLegacyAccount(id) : null)
       const valid = legacy ? await verifyLegacyPassword(legacy, password) : false
       if (!legacy || !valid) {
         recordFailure(key)
