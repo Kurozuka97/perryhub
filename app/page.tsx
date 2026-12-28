@@ -213,6 +213,10 @@ export default function Home() {
     toggleBookmark(source)
   }, [toggleBookmark])
 
+  const handleClearRecents = useCallback(async () => {
+    await saveSettings({ recents: [] })
+  }, [saveSettings])
+
   const handleOpenDetail = useCallback((source: Source, origin?: DetailOrigin) => {
     setDetail({ source, origin })
   }, [])
@@ -472,6 +476,7 @@ export default function Home() {
                 perryId={perryId}
                 authMode={authMode}
                 onSignIn={logout}
+                onClearRecents={handleClearRecents}
               />
               {/* Bottom navigation — hidden while a source is embedded */}
               <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} />

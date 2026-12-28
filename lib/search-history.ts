@@ -48,3 +48,7 @@ export function loadRecentSearches(): string[] {
 export function saveRecentSearches(list: string[]): void {
   safeStorage.setJSON(RECENT_SEARCHES_KEY, sanitizeRecentSearches(list))
 }
+
+export function clearRecentSearches(): void {
+  safeStorage.removeItem(RECENT_SEARCHES_KEY)
+}

@@ -42,6 +42,8 @@ interface Props {
   authMode: 'loading' | 'auth' | 'guest' | 'user'
   /** Guest mode only: leave the guest session and open the sign-in screen. */
   onSignIn?: () => void
+  /** Wipes the Continue shelf (watched/read history, notes and visit counts). */
+  onClearRecents?: () => void | Promise<void>
 }
 
 type SearchKind = Tab | 'bookmarks' | 'recents'
@@ -324,6 +326,7 @@ export default function HomeScreen({
   perryId,
   authMode,
   onSignIn,
+  onClearRecents,
 }: Props) {
   const [query, setQuery] = useState('')
   const [chip, setChip] = useState<SearchChip>('all')
@@ -331,6 +334,8 @@ export default function HomeScreen({
   const [scrolled, setScrolled] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [recentSearches, setRecentSearches] = useState<string[]>([])
+  const [confirmClearRecents, setConfirmClearRecents] = useState(false)
+  const clearRecentsTimer = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
@@ -381,6 +386,30 @@ export default function HomeScreen({
   const clearRecentSearches = () => {
     saveRecentSearches([])
     setRecentSearches([])
+  }
+
+  // Clear the Continue shelf — two taps, so a stray thumb can't wipe your place.
+  useEffect(() => {
+    return () => {
+      if (clearRecentsTimer.current) window.clearTimeout(clearRecentsTimer.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (recents.length === 0 && confirmClearRecents) setConfirmClearRecents(false)
+  }, [recents.length, confirmClearRecents])
+
+  const handleClearRecents = () => {
+    if (!onClearRecents) return
+    if (!confirmClearRecents) {
+      setConfirmClearRecents(true)
+      if (clearRecentsTimer.current) window.clearTimeout(clearRecentsTimer.current)
+      clearRecentsTimer.current = window.setTimeout(() => setConfirmClearRecents(false), 3200)
+      return
+    }
+    if (clearRecentsTimer.current) window.clearTimeout(clearRecentsTimer.current)
+    setConfirmClearRecents(false)
+    void onClearRecents()
   }
 
   useEffect(() => {
@@ -825,7 +854,15 @@ export default function HomeScreen({
             {/* Continue shelf */}
             {recents.length > 0 && (
               <section className="mt-7" aria-label="Continue">
-                <SectionHeader color="var(--accent)" title="Continue" count={recents.length} />
+                <SectionHeader
+                  color="var(--accent)"
+                  title="Continue"
+                  count={recents.length}
+                  action={onClearRecents ? {
+                    label: confirmClearRecents ? 'Tap again to clear' : 'Clear history',
+                    onClick: handleClearRecents,
+                  } : undefined}
+                />
                 <div className="shelf no-scrollbar">
                   {recents.map((recent, i) => (
                     <RecentCard

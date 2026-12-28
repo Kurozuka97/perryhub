@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   MAX_RECENT_SEARCHES,
   addRecentSearch,
+  clearRecentSearches,
   loadRecentSearches,
   normalizeSearchQuery,
   removeRecentSearch,
@@ -54,5 +55,12 @@ test('saveRecentSearches / loadRecentSearches round-trip through safe storage', 
   saveRecentSearches(['Berserk', 'berserk', '  Vinland   Saga ', ''])
   assert.deepEqual(loadRecentSearches(), ['Berserk', 'Vinland Saga'])
   saveRecentSearches([])
+  assert.deepEqual(loadRecentSearches(), [])
+})
+
+test('clearRecentSearches wipes the saved list', () => {
+  saveRecentSearches(['Berserk', 'One Piece'])
+  assert.deepEqual(loadRecentSearches(), ['Berserk', 'One Piece'])
+  clearRecentSearches()
   assert.deepEqual(loadRecentSearches(), [])
 })

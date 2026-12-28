@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { UserSettings, DNS_OPTIONS, ACCENT_OPTIONS } from '@/lib/types'
 import { clearAppCache } from '@/lib/idb-cache'
 import { exportSettingsText, mergeGuestSettings, parseSettingsFile } from '@/lib/settings-io'
+import { clearRecentSearches, loadRecentSearches } from '@/lib/search-history'
 import { isIosDevice, isStandaloneMode } from '@/lib/pwa'
 import Toggle from './Toggle'
 import Picker from './Picker'
@@ -103,6 +104,13 @@ const icons = {
       <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
       <path d="M15 8l4 4-4 4" />
       <path d="M19 12H9" />
+    </Icon>
+  ),
+  history: (
+    <Icon>
+      <path d="M3.2 12a8.8 8.8 0 1 0 2.6-6.3" />
+      <path d="M3 4.8v4.4h4.4" />
+      <path d="M12 7.6V12l3 1.9" />
     </Icon>
   ),
   key: (
@@ -221,6 +229,20 @@ export default function SettingsPanel({
     setShowInstallTip(isIosDevice() && !isStandaloneMode())
   }, [])
 
+  // "Clear recent history" (Continue shelf + recent searches) — two-tap confirm.
+  const [historyState, setHistoryState] = useState<'idle' | 'confirm' | 'done'>('idle')
+  const [recentSearchCount, setRecentSearchCount] = useState(0)
+  const historyTimer = useRef<number | null>(null)
+  const recentsCount = settings.recents?.length || 0
+  const historyCount = recentsCount + recentSearchCount
+  const recentsPart = recentsCount > 0 ? `${recentsCount} recent ${recentsCount === 1 ? 'source' : 'sources'}` : ''
+  const searchesPart = recentSearchCount > 0 ? `${recentSearchCount} recent ${recentSearchCount === 1 ? 'search' : 'searches'}` : ''
+  const historySummary = historyCount === 0
+    ? 'Nothing on your Continue shelf or in recent searches. Bookmarks stay.'
+    : recentsCount > 0
+      ? `Removes ${[recentsPart, searchesPart].filter(Boolean).join(' and ')} — progress notes and visit counts included. Bookmarks stay.`
+      : `Removes ${searchesPart}. Bookmarks stay.`
+
   // Settings backup (export / import)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [backupMsg, setBackupMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
@@ -270,7 +292,11 @@ export default function SettingsPanel({
     if (open) {
       setCacheState('idle')
       setBackupMsg(null)
+      setHistoryState('idle')
+      setRecentSearchCount(loadRecentSearches().length)
     } else {
+      if (historyTimer.current) window.clearTimeout(historyTimer.current)
+      setHistoryState('idle')
       deletingRef.current = false
       setDeleteOpen(false)
       setDeletePassword('')
@@ -291,8 +317,32 @@ export default function SettingsPanel({
     return () => {
       if (clearTimer.current) window.clearTimeout(clearTimer.current)
       if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+      if (historyTimer.current) window.clearTimeout(historyTimer.current)
     }
   }, [])
+
+  const handleClearHistory = useCallback(async () => {
+    if (historyState === 'done') return
+    if (historyState !== 'confirm') {
+      setHistoryState('confirm')
+      if (historyTimer.current) window.clearTimeout(historyTimer.current)
+      historyTimer.current = window.setTimeout(
+        () => setHistoryState((state) => (state === 'confirm' ? 'idle' : state)),
+        3200,
+      )
+      return
+    }
+    if (historyTimer.current) window.clearTimeout(historyTimer.current)
+    try {
+      clearRecentSearches()
+      setRecentSearchCount(0)
+      await onSave({ recents: [] })
+      setHistoryState('done')
+      historyTimer.current = window.setTimeout(() => setHistoryState('idle'), 2400)
+    } catch {
+      setHistoryState('idle')
+    }
+  }, [historyState, onSave])
 
   const isUser = authMode === 'user' && !!perryId
   const syncOnline = status === 'online'
@@ -753,6 +803,51 @@ export default function SettingsPanel({
                         Clearing
                       </>
                     ) : cacheState === 'done' ? (
+                      <>
+                        {icons.check}
+                        Cleared
+                      </>
+                    ) : (
+                      <>
+                        Clear
+                        {icons.chevron}
+                      </>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleClearHistory()}
+                  disabled={historyCount === 0 && historyState !== 'done'}
+                  className="press-sm flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px] disabled:cursor-default disabled:opacity-60"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/[0.06] bg-white/[0.04] text-white/60"
+                  >
+                    {icons.history}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-medium leading-snug text-white/90">Clear recent history</span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                      {historySummary}
+                    </span>
+                  </span>
+                  <span
+                    aria-live="polite"
+                    className="flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-[0.1em]"
+                    style={{
+                      fontFamily: mono,
+                      color: historyState === 'done'
+                        ? 'var(--accent)'
+                        : historyState === 'confirm'
+                          ? '#fb923c'
+                          : 'rgba(255,255,255,0.5)',
+                    }}
+                  >
+                    {historyState === 'confirm' ? (
+                      'Tap again'
+                    ) : historyState === 'done' ? (
                       <>
                         {icons.check}
                         Cleared
