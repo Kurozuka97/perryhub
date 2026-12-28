@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Tab, Source, REPO_URLS, REPO_TABS } from '@/lib/types'
 import { normalizeSources } from '@/lib/source-utils'
 import { readCache, writeCache } from '@/lib/idb-cache'
@@ -41,6 +41,27 @@ async function fetchDirect(): Promise<RepoData> {
   return Object.fromEntries(entries) as RepoData
 }
 
+async function loadFromNetwork(signal?: AbortSignal): Promise<RepoData> {
+  try {
+    const res = await fetch('/api/repos', { signal, cache: 'no-store' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const raw = (await res.json()) as Partial<RepoData>
+    const data = normalizeRepoData(raw)
+    // Don't cache an empty result (e.g. upstream outage on first boot).
+    if (data.manga.length + data.anime.length + data.alternative.length > 0) {
+      void writeCache(CACHE_KEY, data)
+    }
+    return data
+  } catch (error) {
+    if (signal?.aborted) throw error
+    const data = await fetchDirect()
+    if (data.manga.length + data.anime.length + data.alternative.length > 0) {
+      void writeCache(CACHE_KEY, data)
+    }
+    return data
+  }
+}
+
 export function useRepos() {
   const [repos, setRepos] = useState<RepoData>(EMPTY_REPOS)
   const [loading, setLoading] = useState(true)
@@ -52,29 +73,20 @@ export function useRepos() {
     async function fetchAll() {
       const cached = await readCache<RepoData>(CACHE_KEY, CACHE_TTL)
       if (cached && !cancelled) {
-        setRepos(normalizeRepoData(cached))
-        setLoading(false)
-        return
+        const normalized = normalizeRepoData(cached)
+        if (normalized.manga.length + normalized.anime.length + normalized.alternative.length > 0) {
+          setRepos(normalized)
+          setLoading(false)
+          return
+        }
       }
 
       try {
-        const res = await fetch('/api/repos', { signal: controller.signal })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const raw = (await res.json()) as Partial<RepoData>
-        const data = normalizeRepoData(raw)
+        const data = await loadFromNetwork(controller.signal)
         if (cancelled) return
-        writeCache(CACHE_KEY, data)
         setRepos(data)
       } catch {
-        if (cancelled) return
-        try {
-          const data = await fetchDirect()
-          if (cancelled) return
-          writeCache(CACHE_KEY, data)
-          setRepos(data)
-        } catch {
-          // Both paths failed — leave the empty list; next visit retries.
-        }
+        // Both paths failed — leave the empty list; next visit retries.
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -87,5 +99,16 @@ export function useRepos() {
     }
   }, [])
 
-  return { repos, loading }
+  /** Force a fresh network load (used by pull-to-refresh). */
+  const refresh = useCallback(async () => {
+    try {
+      const data = await loadFromNetwork()
+      setRepos(data)
+      setLoading(false)
+    } catch {
+      // keep whatever we have
+    }
+  }, [])
+
+  return { repos, loading, refresh }
 }

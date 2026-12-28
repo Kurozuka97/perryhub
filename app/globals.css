@@ -3,19 +3,41 @@
 @tailwind utilities;
 
 :root {
-  --bg: #060d0e;
-  --surface: #0a1a1b;
-  --surface-2: #0f2223;
-  --border: rgba(0, 201, 201, 0.07);
-  --border-hover: rgba(0, 201, 201, 0.3);
-  --accent: #00c9c9;
-  --accent-dim: rgba(0, 201, 201, 0.15);
+  --bg: #05090a;
+  --surface: #0b1415;
+  --surface-2: #112022;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  /* --accent-rgb is space-separated so Tailwind's rgb(... / <alpha>) works. */
+  --accent-rgb: 0 201 201;
+  --accent: rgb(var(--accent-rgb));
+  --accent-ink: #031314;
+  --accent-dim: rgb(var(--accent-rgb) / 0.15);
   --orange: #ff8c42;
-  --text-primary: #e8f5f5;
-  --text-secondary: #7ecece;
-  --text-muted: #4a9090;
+  --text-primary: #eef7f7;
+  --text-secondary: #9fc4c4;
+  --text-muted: #5f8a8a;
   /* Native controls (select menus, scrollbars, form widgets) render dark in Safari. */
   color-scheme: dark;
+}
+
+/* UI chrome accent — per-section colours (manga/anime/alt/iptv) stay fixed. */
+:root[data-accent='orange'] {
+  --accent-rgb: 255 140 66;
+  --accent-ink: #1c0d02;
+}
+
+:root[data-accent='violet'] {
+  --accent-rgb: 167 139 250;
+  --accent-ink: #130a26;
+}
+
+/* True-black OLED background. */
+:root[data-amoled='true'] {
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #121212;
+  --border: rgba(255, 255, 255, 0.08);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -52,6 +74,67 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
+/* ── Shared UI primitives ──────────────────────────────────────────────── */
+
+.app-shell {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+/* Frosted chrome — top nav, sticky bars, tab bar, sheets. */
+.glass {
+  background: rgba(5, 9, 10, 0.74);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+:root[data-amoled='true'] .glass { background: rgba(0, 0, 0, 0.8); }
+
+/* Streaming-shelf card surface with a faint top highlight. */
+.card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 55%),
+    var(--surface);
+  border: 1px solid var(--border);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+@media (hover: hover) {
+  .card:hover { border-color: rgb(var(--accent-rgb) / 0.35); }
+}
+
+/* Touch feedback — tactile press-in without :hover stickiness on iOS. */
+.press {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.press:active { transform: scale(0.97); }
+.press-sm:active { transform: scale(0.985); }
+
+/* Horizontal streaming shelves. */
+.shelf {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 16px;
+  padding: 2px 16px 8px;
+  margin-left: -16px;
+  margin-right: -16px;
+}
+@media (min-width: 768px) {
+  .shelf {
+    scroll-padding-left: 32px;
+    padding-left: 32px;
+    padding-right: 32px;
+    margin-left: -32px;
+    margin-right: -32px;
+  }
+}
+.shelf > * { scroll-snap-align: start; flex: 0 0 auto; }
+
 /* Cross-browser hidden scrollbar for horizontal strips. */
 .no-scrollbar {
   scrollbar-width: none;
@@ -73,11 +156,11 @@ button { -webkit-touch-callout: none; }
 
 /* Visible keyboard focus everywhere (buttons/inputs add their own outline color). */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid rgb(var(--accent-rgb));
   outline-offset: 2px;
 }
 
-/* Grain overlay — sits below modal surfaces (z >= 100). */
+/* Grain overlay — sits below modal surfaces (z >= 100). Hidden on AMOLED. */
 body::after {
   content: '';
   position: fixed;
@@ -87,13 +170,14 @@ body::after {
   z-index: 90;
   opacity: 0.3;
 }
+:root[data-amoled='true'] body::after { display: none; }
 
 ::-webkit-scrollbar { width: 3px; height: 3px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 
-::selection { background: rgba(0, 201, 201, 0.2); }
+::selection { background: rgb(var(--accent-rgb) / 0.25); }
 
 iframe { border: none; }
 
@@ -109,6 +193,13 @@ iframe { border: none; }
 
 .animate-rise {
   animation: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.animate-spin-slow {
+  animation: spin 0.9s linear infinite;
 }
 
 /* Honour the OS motion preference — flatten entrance animations and pulses. */

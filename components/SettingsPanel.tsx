@@ -1,7 +1,8 @@
 'use client'
-import { useRef, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { UserSettings, DNS_OPTIONS } from '@/lib/types'
+import { UserSettings, DNS_OPTIONS, ACCENT_OPTIONS } from '@/lib/types'
+import { clearAppCache } from '@/lib/idb-cache'
 import Toggle from './Toggle'
 import Picker from './Picker'
 import { useDialog } from '@/hooks/useDialog'
@@ -17,229 +18,533 @@ interface Props {
   perryId: string | null
   authMode: 'loading' | 'auth' | 'guest' | 'user'
   onLogout: () => void
+  /** Called after the cache is wiped so the app can refetch fresh data. */
+  onCacheCleared?: () => void | Promise<unknown>
 }
 
 const mono = 'var(--font-mono), monospace'
 const display = 'var(--font-display), sans-serif'
 
-const rowStyle = {
-  padding: '14px 20px',
-  borderBottom: '1px solid rgba(255,255,255,0.04)',
-} as const
+function Icon({ children, size = 17 }: { children: ReactNode; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
 
-export default function SettingsPanel({ open, onClose, settings, onSave, langs, uid, status, perryId, authMode, onLogout }: Props) {
+const icons = {
+  palette: (
+    <Icon>
+      <circle cx="12" cy="12" r="9.5" />
+      <circle cx="8.5" cy="10" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="7.6" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="10" r="1.1" fill="currentColor" stroke="none" />
+      <path d="M12 21.5c-1.4 0-2-1-2-2 0-1.3 1.2-1.6 1.2-2.8 0-1.1-.9-1.9-2-1.9" />
+    </Icon>
+  ),
+  moon: (
+    <Icon>
+      <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z" />
+    </Icon>
+  ),
+  shield: (
+    <Icon>
+      <path d="M12 3l7.5 3v5.4c0 4.6-3.1 8.2-7.5 9.6-4.4-1.4-7.5-5-7.5-9.6V6z" />
+    </Icon>
+  ),
+  language: (
+    <Icon>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M2.5 12h19" />
+      <path d="M12 2.5c2.6 2.6 3.9 5.9 3.9 9.5s-1.3 6.9-3.9 9.5c-2.6-2.6-3.9-5.9-3.9-9.5S9.4 5.1 12 2.5Z" />
+    </Icon>
+  ),
+  play: (
+    <Icon>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M10 8.4l5.7 3.6-5.7 3.6z" fill="currentColor" stroke="none" />
+    </Icon>
+  ),
+  globe: (
+    <Icon>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M3 12h18" />
+      <path d="M12 2.5c2.4 2.7 3.6 5.9 3.6 9.5s-1.2 6.8-3.6 9.5c-2.4-2.7-3.6-5.9-3.6-9.5S9.6 5.2 12 2.5Z" />
+    </Icon>
+  ),
+  trash: (
+    <Icon>
+      <path d="M4 7h16" />
+      <path d="M9.5 7V4.5h5V7" />
+      <path d="M6 7l1 13h10l1-13" />
+      <path d="M10 11v5.5M14 11v5.5" />
+    </Icon>
+  ),
+  logout: (
+    <Icon>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="M15 8l4 4-4 4" />
+      <path d="M19 12H9" />
+    </Icon>
+  ),
+  chevron: (
+    <Icon size={15}>
+      <polyline points="9 6 15 12 9 18" />
+    </Icon>
+  ),
+  check: (
+    <Icon size={13}>
+      <polyline points="4.5 12.5 9.5 17.5 19.5 6.5" />
+    </Icon>
+  ),
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <p className="mb-1.5 px-4 text-[10px] uppercase tracking-[0.18em] text-white/35" style={{ fontFamily: mono }}>
+      {children}
+    </p>
+  )
+}
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section>
+      <SectionLabel>{label}</SectionLabel>
+      <div className="card divide-y divide-white/[0.05] overflow-hidden rounded-[20px]">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function Row({
+  icon,
+  label,
+  description,
+  children,
+}: {
+  icon?: ReactNode
+  label: string
+  description?: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="flex min-h-[56px] items-center gap-3 px-4 py-3">
+      {icon ? (
+        <span
+          aria-hidden="true"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/[0.06] bg-white/[0.04] text-white/60"
+        >
+          {icon}
+        </span>
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] font-medium leading-snug text-white/90">{label}</p>
+        {description ? <p className="mt-0.5 text-[11.5px] leading-snug text-white/45">{description}</p> : null}
+      </div>
+      {children ? <div className="flex shrink-0 items-center gap-1">{children}</div> : null}
+    </div>
+  )
+}
+
+export default function SettingsPanel({
+  open,
+  onClose,
+  settings,
+  onSave,
+  langs,
+  uid,
+  status,
+  perryId,
+  authMode,
+  onLogout,
+  onCacheCleared,
+}: Props) {
   const panelRef = useRef<HTMLDivElement>(null)
   useDialog(open, onClose, panelRef)
 
+  const [cacheState, setCacheState] = useState<'idle' | 'clearing' | 'done'>('idle')
+  const clearTimer = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (open) setCacheState('idle')
+  }, [open])
+
+  useEffect(() => {
+    return () => {
+      if (clearTimer.current) window.clearTimeout(clearTimer.current)
+    }
+  }, [])
+
   const isUser = authMode === 'user' && !!perryId
-  const statusColor = status === 'online' ? '#00c9c9' : status === 'error' ? '#ff4444' : '#7ecece'
-  const statusLabel = status === 'online' ? 'Cloud Online' : status === 'error' ? 'Sync Error' : 'Connecting...'
+  const syncOnline = status === 'online'
+  const statusColor = status === 'online' ? 'var(--accent)' : status === 'error' ? '#f87171' : '#fb923c'
+  const statusLabel = status === 'online' ? 'Synced' : status === 'error' ? 'Sync error' : 'Connecting…'
+
+  const accent = settings.accent || 'teal'
+  const dnsLabel = DNS_OPTIONS.find((option) => option.value === settings.dnsProvider)?.label || 'Direct'
 
   const langOptions = useMemo(
     () => [
       { value: 'all', label: 'Global' },
-      ...langs.map((l) => ({ value: l, label: l.toUpperCase() })),
+      ...langs.map((lang) => ({ value: lang, label: lang.toUpperCase() })),
     ],
     [langs],
   )
 
+  const handleClearCache = useCallback(async () => {
+    if (cacheState === 'clearing') return
+    setCacheState('clearing')
+    try {
+      await clearAppCache()
+      if (onCacheCleared) await Promise.resolve(onCacheCleared())
+    } catch {
+      // Cache clearing is best-effort.
+    }
+    setCacheState('done')
+    if (clearTimer.current) window.clearTimeout(clearTimer.current)
+    clearTimer.current = window.setTimeout(() => setCacheState('idle'), 2400)
+  }, [cacheState, onCacheCleared])
+
+  const handleSignOut = () => {
+    onLogout()
+    onClose()
+  }
+
   return (
     <AnimatePresence>
       {open && (
-        <>
-          {/* Backdrop — dims the page on mobile where the panel is a sheet */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+        <motion.div
+          key="settings"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-[200] flex items-stretch justify-center md:items-center md:p-6"
+        >
+          <div
             onClick={onClose}
-            className="fixed inset-0 z-[200] bg-black/60 md:bg-transparent"
             aria-hidden="true"
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
           />
 
-          {/* Mobile: bottom sheet · Desktop: top-right dropdown */}
+          {/* Full-screen on phones · centered modal on desktop */}
           <motion.div
             ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-label="Settings"
             tabIndex={-1}
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed z-[201] flex flex-col overflow-y-auto overscroll-contain outline-none
-              inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl
-              md:inset-x-auto md:bottom-auto md:right-4 md:top-16 md:w-80 md:max-h-[calc(100dvh-5rem)] md:rounded-[10px]"
+            initial={{ opacity: 0, y: 36, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 28, scale: 0.98 }}
+            transition={{ type: 'spring', damping: 34, stiffness: 380 }}
+            className="relative z-10 flex h-full w-full flex-col overflow-hidden bg-[var(--bg)] outline-none md:h-auto md:max-h-[86dvh] md:w-full md:max-w-lg md:rounded-[28px] md:border md:border-white/[0.09] md:shadow-[0_32px_90px_rgba(0,0,0,0.7)]"
             style={{
-              background: '#081414',
-              border: '1px solid rgba(0,201,201,0.18)',
-              boxShadow: '0 32px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,201,201,0.06)',
-              paddingBottom: 'env(safe-area-inset-bottom)',
+              paddingTop: 'env(safe-area-inset-top)',
+              paddingLeft: 'env(safe-area-inset-left)',
+              paddingRight: 'env(safe-area-inset-right)',
             }}
           >
-            {/* Drag handle (mobile only) */}
-            <div aria-hidden="true" className="md:hidden flex justify-center pt-2.5 pb-1">
-              <div style={{ width: 36, height: 4, borderRadius: 99, background: 'rgba(0,201,201,0.25)' }} />
+            {/* Drag handle (mobile) */}
+            <div aria-hidden="true" className="flex justify-center pb-0.5 pt-2.5 md:hidden">
+              <div className="h-1 w-10 rounded-full bg-white/20" />
             </div>
 
-            {/* ── HEADER ── */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(0,201,201,0.12) 0%, rgba(0,201,201,0.03) 100%)',
-              borderBottom: '1px solid rgba(0,201,201,0.1)',
-              padding: '16px 20px 16px',
-            }}>
-              <div className="flex items-center gap-4">
-                {/* Avatar */}
-                <div style={{
-                  width: 52, height: 52, borderRadius: 12, flexShrink: 0,
-                  background: isUser ? 'rgba(0,201,201,0.12)' : 'rgba(255,255,255,0.04)',
-                  border: `1.5px solid ${isUser ? 'rgba(0,201,201,0.35)' : 'rgba(255,255,255,0.1)'}`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  {isUser ? (
-                    <span style={{ fontFamily: display, fontSize: 26, color: '#00c9c9', lineHeight: 1 }}>
-                      {perryId!.charAt(0).toUpperCase()}
-                    </span>
-                  ) : (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7ecece" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="12" cy="8" r="4"/>
-                      <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-                    </svg>
-                  )}
-                </div>
-
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <p style={{ fontFamily: mono, fontSize: 15, color: '#e8f5f5', letterSpacing: 2, lineHeight: 1, fontWeight: 600 }}>
-                    {isUser ? perryId : 'Guest'}
-                  </p>
-                  <p style={{ fontFamily: mono, fontSize: 10, color: isUser ? '#00c9c9' : '#7ecece', textTransform: 'uppercase', letterSpacing: 2, marginTop: 5 }}>
-                    {isUser ? 'Perry Hub ID' : 'Guest Session'}
-                  </p>
-
-                  {/* Sync badge */}
-                  <div className="flex items-center gap-1.5 mt-2">
-                    <span aria-hidden="true" style={{
-                      width: 6, height: 6, borderRadius: '50%',
-                      background: isUser ? '#00c9c9' : '#444',
-                      boxShadow: isUser ? '0 0 6px #00c9c9' : 'none',
-                    }} />
-                    <span style={{ fontFamily: mono, fontSize: 10, color: isUser ? '#00c9c9' : '#6ababa', textTransform: 'uppercase', letterSpacing: 1.5 }}>
-                      {isUser ? 'Synced' : 'Not Synced'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Close (mobile) — 44px target */}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close settings"
-                  className="md:hidden flex items-center justify-center min-w-[44px] min-h-[44px] rounded bg-transparent border-0 cursor-pointer text-[#7ecece] hover:text-[#e8f5f5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+            {/* Header */}
+            <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-3 pt-2 md:pt-5">
+              <div className="min-w-0">
+                <p className="text-[9.5px] uppercase tracking-[0.22em] text-white/35" style={{ fontFamily: mono }}>
+                  Your space
+                </p>
+                <h1
+                  className="mt-1 text-[30px] leading-none tracking-[0.08em] text-white md:text-[34px]"
+                  style={{ fontFamily: display }}
                 >
-                  <svg width="12" height="12" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
-                </button>
+                  SETTINGS
+                </h1>
               </div>
-
-              {/* Vault pill */}
-              <div className="flex items-center gap-2 mt-4 px-3 py-2 rounded-md" style={{ background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                <span aria-hidden="true" style={{
-                  width: 6, height: 6, borderRadius: '50%',
-                  background: statusColor,
-                  boxShadow: status === 'online' ? `0 0 6px ${statusColor}` : 'none',
-                  flexShrink: 0,
-                }} />
-                <span style={{ fontFamily: mono, fontSize: 10, color: statusColor, textTransform: 'uppercase', letterSpacing: 1.5 }}>
-                  {statusLabel}
-                </span>
-                {uid && (
-                  <span style={{ fontFamily: mono, fontSize: 10, color: 'rgba(232,245,245,0.3)', letterSpacing: 1, marginLeft: 'auto' }}>
-                    {uid.substring(0, 10)}…
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* ── SETTINGS ── */}
-            <div style={{ borderBottom: '1px solid rgba(0,201,201,0.08)' }}>
-
-              {/* NSFW */}
-              <div style={{ padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                <Toggle
-                  enabled={settings.showNSFW}
-                  onToggle={() => onSave({ showNSFW: !settings.showNSFW })}
-                  label="NSFW Overlay"
-                  description="Show 18+ sources"
-                />
-              </div>
-
-              {/* Language */}
-              <div className="flex items-center justify-between gap-3" style={rowStyle}>
-                <div className="min-w-0">
-                  <p style={{ fontFamily: mono, fontSize: 11, color: '#c8e8e8', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 500 }}>Language</p>
-                  <p style={{ fontFamily: mono, fontSize: 10, color: '#5aacac', textTransform: 'uppercase', letterSpacing: 1, marginTop: 3 }}>Source filter</p>
-                </div>
-                <Picker
-                  value={settings.prefLang}
-                  options={langOptions}
-                  onChange={(value) => onSave({ prefLang: value })}
-                  ariaLabel="Preferred source language"
-                  className="shrink-0"
-                  style={{ background: 'rgba(0,201,201,0.08)', border: '1px solid rgba(0,201,201,0.2)', padding: '8px 12px', color: '#00c9c9', minWidth: 100 }}
-                />
-              </div>
-
-              {/* DNS */}
-              <div className="flex items-center justify-between gap-3" style={rowStyle}>
-                <div className="min-w-0">
-                  <p style={{ fontFamily: mono, fontSize: 11, color: '#c8e8e8', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 500 }}>DNS</p>
-                  <p style={{ fontFamily: mono, fontSize: 10, color: '#5aacac', textTransform: 'uppercase', letterSpacing: 1, marginTop: 3 }}>Network provider</p>
-                </div>
-                <Picker
-                  value={settings.dnsProvider}
-                  options={DNS_OPTIONS}
-                  onChange={(value) => onSave({ dnsProvider: value })}
-                  ariaLabel="DNS provider"
-                  className="shrink-0"
-                  style={{ background: 'rgba(0,201,201,0.08)', border: '1px solid rgba(0,201,201,0.2)', padding: '8px 12px', color: '#00c9c9', minWidth: 100 }}
-                />
-              </div>
-            </div>
-
-            {/* ── FOOTER ── */}
-            <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {authMode === 'user' && (
-                <button
-                  type="button"
-                  onClick={() => { onLogout(); onClose() }}
-                  className="w-full min-h-[44px] rounded-md transition-colors cursor-pointer bg-[rgba(255,68,68,0.05)] border border-[rgba(255,68,68,0.25)] text-[#ff6060] hover:bg-[rgba(255,68,68,0.12)] hover:border-[rgba(255,68,68,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-                  style={{ padding: '10px 0', fontFamily: mono, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' }}
-                >
-                  Logout
-                </button>
-              )}
-              {authMode === 'guest' && (
-                <button
-                  type="button"
-                  onClick={() => { onLogout(); onClose() }}
-                  className="w-full min-h-[44px] rounded-md transition-colors cursor-pointer bg-[rgba(0,201,201,0.06)] border border-[rgba(0,201,201,0.25)] text-[#00c9c9] hover:bg-[rgba(0,201,201,0.12)] hover:border-[rgba(0,201,201,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-                  style={{ padding: '10px 0', fontFamily: mono, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' }}
-                >
-                  Leave Guest
-                </button>
-              )}
               <button
                 type="button"
                 onClick={onClose}
-                className="hidden md:block w-full min-h-[40px] rounded-md transition-colors cursor-pointer bg-transparent border border-[rgba(255,255,255,0.07)] text-[rgba(232,245,245,0.5)] hover:text-[#e8f5f5] hover:border-[rgba(255,255,255,0.15)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-                style={{ padding: '8px 0', fontFamily: mono, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' }}
+                aria-label="Close settings"
+                className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/70 hover:text-white"
               >
-                Close
+                <Icon size={14}>
+                  <path d="M5 5l14 14M19 5L5 19" />
+                </Icon>
               </button>
             </div>
+
+            {/* Scrollable body */}
+            <div
+              className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 pt-1 md:px-6"
+              style={{ paddingBottom: 'max(2rem, env(safe-area-inset-bottom))' }}
+            >
+              {/* Profile card */}
+              <div className="card relative overflow-hidden rounded-[22px] p-4">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-10 -top-14 h-44 w-44 rounded-full blur-[70px]"
+                  style={{ background: 'rgb(var(--accent-rgb) / 0.22)' }}
+                />
+                <div className="relative flex items-center gap-4">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] border text-[28px] leading-none"
+                    style={{
+                      fontFamily: display,
+                      color: isUser ? 'var(--accent)' : 'rgba(255,255,255,0.6)',
+                      background: isUser ? 'rgb(var(--accent-rgb) / 0.14)' : 'rgba(255,255,255,0.05)',
+                      borderColor: isUser ? 'rgb(var(--accent-rgb) / 0.35)' : 'rgba(255,255,255,0.1)',
+                    }}
+                  >
+                    {isUser ? perryId!.charAt(0).toUpperCase() : (
+                      <Icon size={24}>
+                        <circle cx="12" cy="8" r="4" />
+                        <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+                      </Icon>
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[18px] font-semibold leading-tight text-white/95">
+                      {isUser ? perryId : 'Guest'}
+                    </p>
+                    <p className="mt-1 truncate text-[10px] uppercase tracking-[0.16em] text-white/40" style={{ fontFamily: mono }}>
+                      {isUser ? 'Perry Hub ID' : 'Guest session'}
+                    </p>
+                    <div className="mt-2 flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{
+                          background: statusColor,
+                          boxShadow: syncOnline ? '0 0 6px rgb(var(--accent-rgb) / 0.8)' : 'none',
+                        }}
+                      />
+                      <span
+                        aria-live="polite"
+                        className="text-[9.5px] uppercase tracking-[0.14em]"
+                        style={{ fontFamily: mono, color: syncOnline ? 'var(--accent)' : statusColor }}
+                      >
+                        {isUser ? statusLabel : 'Local only'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Appearance */}
+              <Group label="Appearance">
+                <Row
+                  icon={icons.palette}
+                  label="Accent colour"
+                  description="Buttons, highlights and focus rings"
+                >
+                  <div role="group" aria-label="Accent colour" className="flex items-center gap-0.5">
+                    {ACCENT_OPTIONS.map((option) => {
+                      const selected = accent === option.id
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => onSave({ accent: option.id })}
+                          aria-label={`${option.label} accent`}
+                          aria-pressed={selected}
+                          className="press flex h-11 w-11 items-center justify-center rounded-full"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="flex h-7 w-7 items-center justify-center rounded-full text-[#0b0b0b] transition-shadow duration-200"
+                            style={{
+                              background: option.color,
+                              boxShadow: selected
+                                ? `0 0 0 2px var(--surface), 0 0 0 4px ${option.color}`
+                                : 'inset 0 0 0 1px rgba(255,255,255,0.12)',
+                            }}
+                          >
+                            {selected ? icons.check : null}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Row>
+
+                <Toggle
+                  enabled={!!settings.amoled}
+                  onToggle={() => onSave({ amoled: !settings.amoled })}
+                  label="AMOLED black"
+                  description="True black background for OLED screens"
+                />
+              </Group>
+
+              {/* Content */}
+              <Group label="Content">
+                <Toggle
+                  enabled={settings.showNSFW}
+                  onToggle={() => onSave({ showNSFW: !settings.showNSFW })}
+                  label="Show 18+ sources"
+                  description="Include NSFW-labelled sources in listings"
+                />
+                <Row
+                  icon={icons.language}
+                  label="Preferred language"
+                  description="Filters the Vault source lists"
+                >
+                  <Picker
+                    value={settings.prefLang}
+                    options={langOptions}
+                    onChange={(value) => onSave({ prefLang: value })}
+                    ariaLabel="Preferred source language"
+                    style={{ minWidth: 96 }}
+                  />
+                </Row>
+              </Group>
+
+              {/* Playback */}
+              <Group label="Playback">
+                <Toggle
+                  enabled={!!settings.preferExternal}
+                  onToggle={() => onSave({ preferExternal: !settings.preferExternal })}
+                  label="Open in new tab by default"
+                  description="Makes “Open in New Tab” the primary action on every source"
+                />
+              </Group>
+
+              {/* Network */}
+              <Group label="Network & DNS">
+                <Row
+                  icon={icons.globe}
+                  label="DNS provider"
+                  description="Used when embedded sites are routed through the proxy"
+                >
+                  <Picker
+                    value={settings.dnsProvider}
+                    options={DNS_OPTIONS}
+                    onChange={(value) => onSave({ dnsProvider: value })}
+                    ariaLabel="DNS provider"
+                    style={{ minWidth: 104 }}
+                  />
+                </Row>
+                <Row icon={icons.shield} label="Cloud sync" description={uid ? `Account ID · ${uid.substring(0, 10)}…` : 'Connecting to your profile'}>
+                  <span
+                    className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9.5px] uppercase tracking-[0.1em]"
+                    style={{
+                      fontFamily: mono,
+                      color: syncOnline ? 'var(--accent)' : statusColor,
+                      borderColor: syncOnline ? 'rgb(var(--accent-rgb) / 0.3)' : `${statusColor}55`,
+                      background: syncOnline ? 'rgb(var(--accent-rgb) / 0.1)' : `${statusColor}14`,
+                    }}
+                  >
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: 'currentColor' }} />
+                    {statusLabel}
+                  </span>
+                </Row>
+              </Group>
+
+              {/* Storage */}
+              <Group label="Storage">
+                <button
+                  type="button"
+                  onClick={() => void handleClearCache()}
+                  disabled={cacheState === 'clearing'}
+                  className="press-sm flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px] disabled:cursor-default"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/[0.06] bg-white/[0.04] text-white/60"
+                  >
+                    {icons.trash}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-medium leading-snug text-white/90">Clear cache</span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                      Removes cached sources, IPTV playlists and the offline shell. Bookmarks stay.
+                    </span>
+                  </span>
+                  <span
+                    aria-live="polite"
+                    className="flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-[0.1em]"
+                    style={{
+                      fontFamily: mono,
+                      color: cacheState === 'done' ? 'var(--accent)' : cacheState === 'clearing' ? '#fb923c' : 'rgba(255,255,255,0.5)',
+                    }}
+                  >
+                    {cacheState === 'clearing' ? (
+                      <>
+                        <svg className="animate-spin-slow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        </svg>
+                        Clearing
+                      </>
+                    ) : cacheState === 'done' ? (
+                      <>
+                        {icons.check}
+                        Cleared
+                      </>
+                    ) : (
+                      <>
+                        Clear
+                        {icons.chevron}
+                      </>
+                    )}
+                  </span>
+                </button>
+              </Group>
+
+              {/* Account action */}
+              <Group label="Account">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="press-sm flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px]"
+                  style={{ color: isUser ? '#f87171' : 'var(--accent)' }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border"
+                    style={{
+                      borderColor: isUser ? 'rgba(248,113,113,0.25)' : 'rgb(var(--accent-rgb) / 0.25)',
+                      background: isUser ? 'rgba(248,113,113,0.1)' : 'rgb(var(--accent-rgb) / 0.1)',
+                    }}
+                  >
+                    {icons.logout}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-medium leading-snug">
+                      {isUser ? 'Log out' : 'Leave guest mode'}
+                    </span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                      {isUser
+                        ? 'Sign out on this device. Your cloud settings stay safe.'
+                        : 'Return to the sign-in screen to use an account.'}
+                    </span>
+                  </span>
+                </button>
+              </Group>
+
+              <p
+                className="pt-1 text-center text-[9.5px] uppercase tracking-[0.16em] text-white/25"
+                style={{ fontFamily: mono }}
+              >
+                Perry Hub v2.1 · By Kuro
+              </p>
+            </div>
           </motion.div>
-        </>
+        </motion.div>
       )}
     </AnimatePresence>
   )

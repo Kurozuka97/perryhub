@@ -1,152 +1,860 @@
 'use client'
-import { RecentSource, QUICK_ACCESS_TABS, TAB_META, VaultTab } from '@/lib/types'
+import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
+import {
+  BookmarkedSource,
+  RecentSource,
+  Source,
+  Tab,
+  VaultTab,
+  QUICK_ACCESS_TABS,
+  REPO_TABS,
+  TAB_META,
+} from '@/lib/types'
+import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
+import { domainOf, timeAgo } from '@/lib/format'
+import { usePullToRefresh } from '@/hooks/usePullToRefresh'
+import { useOnlineStatus } from '@/hooks/useOnline'
+import SourceIcon from './SourceIcon'
+import TabGlyph from './TabGlyph'
+import PullIndicator from './PullIndicator'
+import type { DetailOrigin } from './SourceDetailSheet'
 
 interface Props {
   onOpenVault: () => void
   onOpenVaultTab: (tab: VaultTab) => void
-  mangaSources: { length: number }
-  animeSources: { length: number }
-  altSources: { length: number }
+  mangaSources: Source[]
+  animeSources: Source[]
+  altSources: Source[]
   onSelect: (url: string, name: string) => void
+  onOpenDetail: (source: Source, origin?: DetailOrigin) => void
   recents?: RecentSource[]
+  bookmarks?: BookmarkedSource[]
+  loading: boolean
+  onRefresh: () => Promise<unknown>
+  cloudStatus: 'connecting' | 'online' | 'error'
+  perryId?: string | null
+  authMode: 'loading' | 'auth' | 'guest' | 'user'
 }
+
+type SearchKind = Tab | 'bookmarks' | 'recents'
+type SearchChip = 'all' | SearchKind
+
+interface SearchItem {
+  key: string
+  source: Source
+  tab?: Tab
+  kind: SearchKind
+}
+
+const SEARCH_LIMIT = 40
+const SHELF_SIZE = 12
 
 const mono = 'var(--font-mono), monospace'
 const display = 'var(--font-display), sans-serif'
 
-function RecentsRow({ recents, onSelect }: { recents: RecentSource[]; onSelect: (url: string, name: string) => void }) {
-  if (!recents || recents.length === 0) return null
+const SEARCH_CHIPS: { id: SearchChip; label: string; color?: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'manga', label: 'Manga', color: TAB_META.manga.color },
+  { id: 'anime', label: 'Anime', color: TAB_META.anime.color },
+  { id: 'alternative', label: 'Alt', color: TAB_META.alternative.color },
+  { id: 'bookmarks', label: 'Bookmarks', color: TAB_META.bookmarks.color },
+  { id: 'recents', label: 'Recents' },
+]
 
+const KIND_META: Record<SearchKind, { label: string; color: string }> = {
+  manga: { label: 'Manga', color: TAB_META.manga.color },
+  anime: { label: 'Anime', color: TAB_META.anime.color },
+  alternative: { label: 'Alt', color: TAB_META.alternative.color },
+  bookmarks: { label: 'Saved', color: TAB_META.bookmarks.color },
+  recents: { label: 'Recent', color: 'var(--accent)' },
+}
+
+function bookmarkToSource(b: BookmarkedSource): Source {
+  return { name: b.name, lang: b.lang, nsfw: b.nsfw, pkg: b.pkg, baseUrl: b.url }
+}
+
+function recentToSource(r: RecentSource): Source {
+  return { name: r.name, lang: r.lang, nsfw: r.nsfw, pkg: r.pkg, baseUrl: r.url }
+}
+
+function matchesQuery(source: Source, ql: string): boolean {
+  const name = cleanSourceName(source.name).toLowerCase()
+  if (name.includes(ql)) return true
+  const url = (getValidSourceUrl(source) || '').toLowerCase()
+  if (url.includes(ql)) return true
+  // Subsequence fallback ("mnga" → "mangadex").
+  let si = 0
+  for (let qi = 0; qi < ql.length; qi++) {
+    const idx = name.indexOf(ql[qi], si)
+    if (idx === -1) return false
+    si = idx + 1
+  }
+  return true
+}
+
+function greetingForHour(): string {
+  const h = new Date().getHours()
+  if (h < 5) return 'Good night'
+  if (h < 12) return 'Good morning'
+  if (h < 18) return 'Good afternoon'
+  return 'Good evening'
+}
+
+function PlayIcon({ size = 13 }: { size?: number }) {
   return (
-    <div className="px-4 md:px-8 mb-8">
-      <div className="flex items-center gap-3 mb-4">
-        <h2 style={{ fontFamily: display, fontSize: 18, letterSpacing: 2, color: '#e8f5f5' }}>
-          RECENTLY VISITED
-        </h2>
-        <div aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00c9c9', opacity: 0.5 }} />
-      </div>
-      <div className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain pb-2">
-        {recents.map((r, i) => {
-          const iconUrl = r.pkg
-            ? `https://raw.githubusercontent.com/keiyoushi/extensions/repo/icon/${r.pkg}.png`
-            : null
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M7 4.5v15l12-7.5-12-7.5Z" />
+    </svg>
+  )
+}
 
-          return (
-            <button
-              key={r.url}
-              type="button"
-              onClick={() => onSelect(r.url, r.name)}
-              className="animate-rise shrink-0 flex items-center gap-2 px-3 py-2.5 min-h-[48px] rounded transition-colors bg-[#0a1a1b] border border-[rgba(0,201,201,0.07)] hover:border-[rgba(0,201,201,0.3)] hover:bg-[#0d2022] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer"
-              style={{ minWidth: 150, animationDelay: `${Math.min(i * 0.04, 0.3)}s` }}
-            >
-              {iconUrl ? (
-                <img src={iconUrl} alt="" width={24} height={24} loading="lazy" decoding="async" style={{ width: 24, height: 24, borderRadius: 5, objectFit: 'cover', flexShrink: 0 }} onError={(e) => { e.currentTarget.style.display = 'none' }} />
-              ) : (
-                <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: 5, flexShrink: 0, background: 'rgba(0,201,201,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: display, fontSize: 13, color: '#00c9c9' }}>
-                  {r.name.charAt(0)}
-                </span>
-              )}
-              <span className="text-left min-w-0 block">
-                <span className="block" style={{ color: 'rgba(232,245,245,0.85)', fontSize: 11, fontWeight: 500, maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
-                <span className="block" style={{ fontFamily: mono, fontSize: 10, color: '#1a4a4a', textTransform: 'uppercase', letterSpacing: 1 }}>
-                  {r.lang || 'N/A'}
-                </span>
-              </span>
-            </button>
-          )
-        })}
+function SectionHeader({
+  color,
+  title,
+  count,
+  action,
+}: {
+  color: string
+  title: string
+  count?: number
+  action?: { label: string; onClick: () => void }
+}) {
+  return (
+    <div className="mb-2.5 flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
+        <h2 className="truncate text-[20px] leading-none tracking-[0.1em] text-white/95" style={{ fontFamily: display }}>
+          {title}
+        </h2>
+        {typeof count === 'number' && (
+          <span className="text-[10px] text-white/35" style={{ fontFamily: mono }}>{count}</span>
+        )}
       </div>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          className="press-sm flex min-h-[44px] shrink-0 items-center gap-0.5 rounded-full px-2.5 text-[12px] font-medium text-accent"
+        >
+          {action.label}
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      )}
     </div>
   )
 }
 
-export default function HomeScreen({ onOpenVault, onOpenVaultTab, mangaSources, animeSources, altSources, onSelect, recents }: Props) {
+function VaultStatusChip({ online }: { online: boolean }) {
   return (
-    <div className="flex-1 overflow-y-auto overscroll-contain" style={{ background: '#060d0e' }}>
-      {/* Hero */}
-      <div className="relative px-4 md:px-8 pt-8 md:pt-10 pb-8 md:pb-10 overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none" style={{
-          background: `
-            linear-gradient(to right, rgba(6,13,14,0.97) 30%, rgba(6,13,14,0.2) 70%),
-            linear-gradient(to top, rgba(6,13,14,1) 0%, transparent 40%),
-            radial-gradient(ellipse 80% 100% at 65% 40%, rgba(0,180,180,0.28) 0%, rgba(0,80,100,0.15) 40%, transparent 70%)
-          `
-        }} />
-        <div className="absolute inset-0 pointer-events-none" style={{
-          backgroundImage: 'repeating-linear-gradient(0deg, transparent, transparent 40px, rgba(0,201,201,0.015) 40px, rgba(0,201,201,0.015) 41px)'
-        }} />
+    <span
+      role="status"
+      className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[9.5px] uppercase tracking-[0.12em]"
+      style={{
+        fontFamily: mono,
+        borderColor: online ? 'rgb(var(--accent-rgb) / 0.3)' : 'rgba(248,113,113,0.3)',
+        background: online ? 'rgb(var(--accent-rgb) / 0.1)' : 'rgba(248,113,113,0.1)',
+        color: online ? 'var(--accent)' : '#f87171',
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="h-1.5 w-1.5 rounded-full"
+        style={{
+          background: 'currentColor',
+          boxShadow: online ? '0 0 6px rgb(var(--accent-rgb) / 0.8)' : 'none',
+        }}
+      />
+      {online ? 'Vault online' : 'Vault offline'}
+    </span>
+  )
+}
 
-        <div className="animate-rise relative z-10 max-w-xl" style={{ animationDuration: '0.5s' }}>
-          <div className="flex items-center gap-2 mb-3">
-            <div aria-hidden="true" style={{ width: 16, height: 2, background: '#00c9c9', borderRadius: 2 }} />
-            <span style={{ fontFamily: mono, fontSize: 10, letterSpacing: 3, color: '#00c9c9', textTransform: 'uppercase' }}>
-              Official Portal of Truck-Kun Survivors
-            </span>
+function ShelfCard({
+  source,
+  tab,
+  index,
+  onOpen,
+}: {
+  source: Source
+  tab?: Tab
+  index: number
+  onOpen: () => void
+}) {
+  const name = cleanSourceName(source.name)
+  const url = getValidSourceUrl(source) || ''
+  const meta = tab ? TAB_META[tab] : null
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="press card animate-rise flex h-[146px] w-[150px] flex-col rounded-2xl p-3 text-left outline-offset-[-2px]"
+      style={{ animationDuration: '0.24s', animationDelay: `${Math.min(index * 0.03, 0.24)}s` }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <SourceIcon
+          pkg={source.pkg}
+          name={name}
+          size={42}
+          radius={12}
+          tint={meta ? `${meta.color}1f` : undefined}
+          fg={meta?.color}
+        />
+        {source.nsfw ? (
+          <span
+            className="rounded-md border border-[#ff8c42]/30 bg-[#ff8c42]/15 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-[#ff8c42]"
+            style={{ fontFamily: mono }}
+          >
+            18+
+          </span>
+        ) : null}
+      </div>
+      <span className="mt-2.5 line-clamp-2 text-[12.5px] font-semibold leading-snug text-white/90">{name}</span>
+      <span className="mt-auto flex items-center gap-1.5 pt-1.5 text-[10px] text-white/40" style={{ fontFamily: mono }}>
+        <span className="truncate">{domainOf(url)}</span>
+        {source.lang ? <span className="shrink-0 text-white/30">· {source.lang.toUpperCase()}</span> : null}
+      </span>
+    </button>
+  )
+}
+
+function RecentCard({
+  recent,
+  index,
+  mounted,
+  onSelect,
+}: {
+  recent: RecentSource
+  index: number
+  mounted: boolean
+  onSelect: () => void
+}) {
+  const name = cleanSourceName(recent.name)
+  const when = mounted ? timeAgo(recent.visitedAt) : ''
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="press card animate-rise w-[156px] rounded-2xl p-3 text-left outline-offset-[-2px]"
+      style={{ animationDuration: '0.24s', animationDelay: `${Math.min(index * 0.03, 0.24)}s` }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <SourceIcon pkg={recent.pkg} name={name} size={46} radius={13} />
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"
+        >
+          <PlayIcon size={13} />
+        </span>
+      </div>
+      <span className="mt-3 block truncate text-[13px] font-semibold text-white/90">{name}</span>
+      <span className="mt-0.5 block truncate text-[9.5px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: mono }}>
+        {recent.lang ? `${recent.lang.toUpperCase()} · ` : ''}{when || 'Continue'}
+      </span>
+    </button>
+  )
+}
+
+function ShelfSkeleton() {
+  return (
+    <div className="shelf no-scrollbar" aria-hidden="true">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <div
+          key={i}
+          className="h-[146px] w-[150px] shrink-0 animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.03]"
+        />
+      ))}
+    </div>
+  )
+}
+
+export default function HomeScreen({
+  onOpenVault,
+  onOpenVaultTab,
+  mangaSources,
+  animeSources,
+  altSources,
+  onSelect,
+  onOpenDetail,
+  recents = [],
+  bookmarks = [],
+  loading,
+  onRefresh,
+  cloudStatus,
+  perryId,
+  authMode,
+}: Props) {
+  const [query, setQuery] = useState('')
+  const [chip, setChip] = useState<SearchChip>('all')
+  const [searchLimit, setSearchLimit] = useState(SEARCH_LIMIT)
+  const [scrolled, setScrolled] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  const online = useOnlineStatus()
+  const pull = usePullToRefresh(onRefresh)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
+    setSearchLimit(SEARCH_LIMIT)
+  }, [query, chip])
+
+  const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
+    const top = event.currentTarget.scrollTop
+    setScrolled((prev) => (top > 56 ? true : top < 12 ? false : prev))
+  }, [])
+
+  const reposByTab = useMemo<Record<Tab, Source[]>>(
+    () => ({ manga: mangaSources, anime: animeSources, alternative: altSources }),
+    [mangaSources, animeSources, altSources],
+  )
+
+  const totalSources = mangaSources.length + animeSources.length + altSources.length
+  const vaultOnline = online && cloudStatus !== 'error'
+
+  const greeting = mounted ? greetingForHour() : 'Welcome back'
+  const who = perryId ? perryId : authMode === 'guest' ? 'Guest' : null
+
+  // ── Global search index ──────────────────────────────────────────────────
+  const { repoItems, bookmarkItems, recentItems } = useMemo(() => {
+    const repos: SearchItem[] = []
+    for (const tab of REPO_TABS) {
+      for (const source of reposByTab[tab]) {
+        const url = getValidSourceUrl(source) || source.name
+        repos.push({ key: `${tab}:${url}`, source, tab, kind: tab })
+      }
+    }
+    const saved: SearchItem[] = bookmarks.map((b) => ({
+      key: `bm:${b.url}`,
+      source: bookmarkToSource(b),
+      kind: 'bookmarks',
+    }))
+    const visited: SearchItem[] = recents.map((r) => ({
+      key: `rc:${r.url}`,
+      source: recentToSource(r),
+      kind: 'recents',
+    }))
+    return { repoItems: repos, bookmarkItems: saved, recentItems: visited }
+  }, [reposByTab, bookmarks, recents])
+
+  const trimmedQuery = query.trim()
+  const searching = trimmedQuery.length > 0
+
+  const resultsByKind = useMemo<Record<SearchChip, SearchItem[]>>(() => {
+    const empty: Record<SearchChip, SearchItem[]> = {
+      all: [], manga: [], anime: [], alternative: [], bookmarks: [], recents: [],
+    }
+    const ql = trimmedQuery.toLowerCase()
+    if (!ql) return empty
+
+    const filter = (items: SearchItem[]) => items.filter((item) => matchesQuery(item.source, ql))
+    const manga = filter(repoItems.filter((item) => item.tab === 'manga'))
+    const anime = filter(repoItems.filter((item) => item.tab === 'anime'))
+    const alternative = filter(repoItems.filter((item) => item.tab === 'alternative'))
+    const saved = filter(bookmarkItems)
+    const visited = filter(recentItems)
+
+    // "All" is de-duplicated by URL, preferring the repo entry (keeps its tab).
+    const all: SearchItem[] = []
+    const seen = new Set<string>()
+    for (const group of [manga, anime, alternative, saved, visited]) {
+      for (const item of group) {
+        const dedupeKey = getValidSourceUrl(item.source) || `name:${cleanSourceName(item.source.name)}`
+        if (seen.has(dedupeKey)) continue
+        seen.add(dedupeKey)
+        all.push(item)
+      }
+    }
+    return { all, manga, anime, alternative, bookmarks: saved, recents: visited }
+  }, [trimmedQuery, repoItems, bookmarkItems, recentItems])
+
+  const activeResults = resultsByKind[chip]
+  const shownResults = activeResults.slice(0, searchLimit)
+
+  const handleQueryChange = (value: string) => {
+    setQuery(value)
+    if (!value.trim()) setChip('all')
+  }
+
+  const clearSearch = () => {
+    setQuery('')
+    setChip('all')
+  }
+
+  const featured = recents[0]
+  const featuredName = featured ? cleanSourceName(featured.name) : ''
+  const featuredWhen = featured && mounted ? timeAgo(featured.visitedAt) : ''
+
+  return (
+    <div
+      ref={scrollRef}
+      onScroll={handleScroll}
+      {...pull.handlers}
+      className="app-shell h-full min-h-0 flex-1 overflow-y-auto overscroll-contain"
+    >
+      <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
+
+      {/* Offline banner */}
+      {!online && (
+        <div className="mx-auto w-full max-w-6xl px-4 pt-3 md:px-8">
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-2xl border border-[#fb923c]/25 bg-[#fb923c]/10 px-3.5 py-2.5 text-[12px] text-[#fdba74]"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 2l20 20" />
+              <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+              <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+              <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+              <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+              <circle cx="12" cy="20" r="1" fill="currentColor" />
+            </svg>
+            <span>You&apos;re offline — showing cached sources, bookmarks and recents.</span>
+          </div>
+        </div>
+      )}
+
+      {/* Large title hero (collapses into the sticky bar on scroll) */}
+      <header className="relative overflow-hidden px-4 pb-4 pt-5 md:px-8 md:pt-7">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div
+            className="absolute -top-24 right-[-8%] h-64 w-64 rounded-full blur-[90px]"
+            style={{ background: 'rgb(var(--accent-rgb) / 0.24)' }}
+          />
+          <div className="absolute right-28 top-8 h-40 w-40 rounded-full bg-[#ff8c42]/[0.12] blur-[80px]" />
+        </div>
+        <div className="relative mx-auto flex w-full max-w-6xl items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-[0.24em] text-white/45" style={{ fontFamily: mono }}>
+              {greeting}{who ? `, ${who}` : ''}
+            </p>
+            <h1
+              className="mt-2 text-[46px] leading-[0.9] tracking-[0.05em] text-white md:text-[62px]"
+              style={{ fontFamily: display }}
+            >
+              PERRY{' '}
+              <span style={{ WebkitTextStroke: '1.5px rgb(var(--accent-rgb) / 0.75)', color: 'transparent' }}>
+                HUB
+              </span>
+            </h1>
+            <p className="mt-3 max-w-md text-[12.5px] leading-relaxed text-white/45">
+              Anime, manga, novels and live TV — one clean shelf.
+            </p>
+          </div>
+          <div className="pt-0.5">
+            <VaultStatusChip online={vaultOnline} />
+          </div>
+        </div>
+      </header>
+
+      {/* Sticky search bar + collapsible compact title */}
+      <div className="glass sticky top-0 z-30 border-b border-white/[0.06]">
+        <div className="mx-auto w-full max-w-6xl px-4 py-2.5 md:px-8">
+          <div
+            aria-hidden={!scrolled}
+            className={`overflow-hidden transition-all duration-300 ${
+              scrolled ? 'mb-2 max-h-9 opacity-100' : 'max-h-0 opacity-0'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[19px] leading-none tracking-[0.2em] text-white" style={{ fontFamily: display }}>
+                PERRY <span className="text-accent">HUB</span>
+              </span>
+              <span className="text-[9.5px] uppercase tracking-[0.16em] text-white/35" style={{ fontFamily: mono }}>
+                Shelf
+              </span>
+            </div>
           </div>
 
-          <h1 style={{ fontFamily: display, fontSize: 'clamp(48px, 12vw, 72px)', letterSpacing: 4, lineHeight: 0.95, color: '#e8f5f5', marginBottom: 12 }}>
-            PERRY{' '}
-            <span style={{ WebkitTextStroke: '1.5px rgba(0,201,201,0.6)', color: 'transparent' }}>HUB</span>
-          </h1>
-
-          <p style={{ fontSize: 12, fontWeight: 300, color: 'rgba(232,245,245,0.35)', fontStyle: 'italic', lineHeight: 1.6, marginBottom: 20 }}>
-            &quot;Welcome to the budget isekai. Your waifu is still 2D. Touch grass maybe.&quot;
-          </p>
-
-          <button
-            type="button"
-            onClick={onOpenVault}
-            className="flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded font-semibold text-sm transition-colors bg-[#00c9c9] text-[#060d0e] hover:bg-[#00e0e0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00c9c9] cursor-pointer border-0"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-            </svg>
-            Open Vault
-          </button>
+          <div role="search" className="flex items-center gap-2.5">
+            <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-white/40">
+                <circle cx="11" cy="11" r="7.5" />
+                <path d="m21 21-4.35-4.35" />
+              </svg>
+              <label htmlFor="global-search" className="sr-only">Search everything</label>
+              <input
+                id="global-search"
+                type="search"
+                value={query}
+                onChange={(e) => handleQueryChange(e.target.value)}
+                placeholder="Search sources, bookmarks, recents…"
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                className="min-w-0 flex-1 bg-transparent text-white/90 outline-none placeholder:text-white/35"
+                style={{ fontSize: 14 }}
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  aria-label="Clear search"
+                  className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
+                >
+                  <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                    <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </button>
+              ) : null}
+            </div>
+          </div>
         </div>
       </div>
 
-      <div style={{ height: 1, background: 'rgba(0,201,201,0.06)', margin: '0 16px 20px' }} />
+      <div className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-8">
+        {searching ? (
+          /* ── Global search results ─────────────────────────────────────── */
+          <div className="pt-4">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-white/40" style={{ fontFamily: mono }}>
+              {activeResults.length} result{activeResults.length === 1 ? '' : 's'} for &ldquo;{trimmedQuery}&rdquo;
+            </p>
 
-      {/* Recently Visited */}
-      <RecentsRow recents={recents || []} onSelect={onSelect} />
+            <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" role="tablist" aria-label="Search filters">
+              {SEARCH_CHIPS.map((c) => {
+                const active = chip === c.id
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setChip(c.id)}
+                    className={`press-sm flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 text-[11px] uppercase tracking-[0.08em] ${
+                      active
+                        ? 'border-transparent bg-accent font-semibold text-accent-ink'
+                        : 'border-white/[0.08] bg-white/[0.04] text-white/65'
+                    }`}
+                    style={{ fontFamily: mono }}
+                  >
+                    {c.color ? (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ background: active ? 'var(--accent-ink)' : c.color, opacity: active ? 0.7 : 1 }}
+                      />
+                    ) : null}
+                    {c.label}
+                    <span className="opacity-60">{resultsByKind[c.id].length}</span>
+                  </button>
+                )
+              })}
+            </div>
 
-      {/* Quick Access */}
-      <div className="px-4 md:px-8 mb-8">
-        <div className="flex items-center gap-3 mb-4">
-          <h2 style={{ fontFamily: display, fontSize: 18, letterSpacing: 2, color: '#e8f5f5' }}>
-            QUICK ACCESS
-          </h2>
-        </div>
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-          {QUICK_ACCESS_TABS.map((tab, i) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => onOpenVaultTab(tab)}
-              className="animate-rise flex items-center gap-3 px-4 min-h-[56px] py-4 rounded transition-colors bg-[#0a1a1b] border border-[rgba(0,201,201,0.07)] hover:border-[rgba(0,201,201,0.25)] hover:bg-[#0d2022] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer"
-              style={{ animationDelay: `${i * 0.04}s` }}
-            >
-              <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: TAB_META[tab].color, flexShrink: 0 }} />
-              <span style={{ fontFamily: mono, fontSize: 11, color: 'rgba(232,245,245,0.6)', textTransform: 'uppercase', letterSpacing: 1, flex: 1, textAlign: 'left' }}>
-                {TAB_META[tab].label}
-              </span>
-              <span aria-hidden="true" style={{ fontSize: 12, color: 'rgba(0,201,201,0.3)' }}>→</span>
-            </button>
-          ))}
-        </div>
-      </div>
+            {shownResults.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-white/30">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7.5" />
+                    <path d="m21 21-4.35-4.35" />
+                  </svg>
+                </div>
+                <p className="mt-4 text-sm font-medium text-white/75">No matches for &ldquo;{trimmedQuery}&rdquo;</p>
+                <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">
+                  Try a different spelling, a domain name, or switch to another result tab.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">
+                {shownResults.map((item) => {
+                  const name = cleanSourceName(item.source.name)
+                  const url = getValidSourceUrl(item.source) || ''
+                  const kind = KIND_META[item.kind]
+                  const origin: DetailOrigin = item.tab ?? item.kind
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => onOpenDetail(item.source, origin)}
+                      className="press-sm card flex min-h-[64px] w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left outline-offset-[-2px]"
+                    >
+                      <SourceIcon
+                        pkg={item.source.pkg}
+                        name={name}
+                        size={42}
+                        radius={12}
+                        tint={item.tab ? `${TAB_META[item.tab].color}1f` : undefined}
+                        fg={item.tab ? TAB_META[item.tab].color : undefined}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-semibold text-white/90">{name}</span>
+                        <span className="mt-0.5 block truncate text-[10.5px] text-white/45" style={{ fontFamily: mono }}>
+                          {domainOf(url)}{item.source.lang ? ` · ${item.source.lang.toUpperCase()}` : ''}
+                        </span>
+                      </span>
+                      <span
+                        className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.1em]"
+                        style={{ fontFamily: mono, color: kind.color, background: `${kind.color.startsWith('var') ? 'rgb(var(--accent-rgb) / 0.12)' : `${kind.color}1c`}`, border: `1px solid ${kind.color.startsWith('var') ? 'rgb(var(--accent-rgb) / 0.3)' : `${kind.color}3a`}` }}
+                      >
+                        {kind.label}
+                      </span>
+                    </button>
+                  )
+                })}
+                {activeResults.length > searchLimit && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchLimit((n) => n + SEARCH_LIMIT)}
+                    className="press mt-2 min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[11px] uppercase tracking-[0.12em] text-accent"
+                    style={{ fontFamily: mono }}
+                  >
+                    Show more — {activeResults.length - searchLimit} remaining
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* ── Streaming shelf dashboard ─────────────────────────────────── */
+          <>
+            {/* Featured banner */}
+            {featured ? (
+              <button
+                type="button"
+                onClick={() => onSelect(featured.url, featuredName)}
+                className="press card relative mt-4 w-full overflow-hidden rounded-[24px] p-5 text-left outline-offset-[-3px]"
+              >
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                  <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full blur-[70px]" style={{ background: 'rgb(var(--accent-rgb) / 0.3)' }} />
+                  <div className="absolute bottom-[-70px] left-[-30px] h-44 w-44 rounded-full bg-[#ff8c42]/20 blur-[70px]" />
+                </div>
+                <div className="relative flex items-center gap-4">
+                  <SourceIcon pkg={featured.pkg} name={featuredName} size={64} radius={18} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[9.5px] uppercase tracking-[0.2em] text-accent" style={{ fontFamily: mono }}>
+                      Jump back in
+                    </p>
+                    <h2 className="mt-1 truncate text-[22px] font-semibold leading-tight text-white">{featuredName}</h2>
+                    <p className="mt-1 truncate text-[10.5px] uppercase tracking-[0.1em] text-white/45" style={{ fontFamily: mono }}>
+                      {domainOf(featured.url)}
+                      {featured.lang ? ` · ${featured.lang.toUpperCase()}` : ''}
+                      {featuredWhen ? ` · ${featuredWhen}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="relative mt-4 flex items-center justify-between gap-3">
+                  <span className="truncate text-[10px] uppercase tracking-[0.12em] text-white/40" style={{ fontFamily: mono }}>
+                    {featured.nsfw ? '18+ · ' : ''}Tap to continue
+                  </span>
+                  <span className="flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-[12px] font-semibold text-accent-ink">
+                    <PlayIcon size={12} /> Continue
+                  </span>
+                </div>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenVault}
+                className="press card relative mt-4 w-full overflow-hidden rounded-[24px] p-5 text-left outline-offset-[-3px]"
+              >
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                  <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full blur-[70px]" style={{ background: 'rgb(var(--accent-rgb) / 0.26)' }} />
+                  <div className="absolute bottom-[-70px] left-[-30px] h-44 w-44 rounded-full bg-[#a78bfa]/20 blur-[70px]" />
+                </div>
+                <div className="relative">
+                  <p className="text-[9.5px] uppercase tracking-[0.2em] text-accent" style={{ fontFamily: mono }}>
+                    Your streaming shelf
+                  </p>
+                  <h2 className="mt-1 text-[24px] font-semibold leading-tight text-white">Everything in one place</h2>
+                  <p className="mt-1.5 max-w-md text-[12.5px] leading-relaxed text-white/50">
+                    {loading
+                      ? 'Loading your sources…'
+                      : totalSources > 100
+                        ? `${totalSources} sources across manga, anime and novels — plus live TV.`
+                        : 'Browse manga, anime, novels and live TV from one clean shelf.'}
+                  </p>
+                  <span className="mt-4 inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-accent px-4 text-[12px] font-semibold text-accent-ink">
+                    Open the Vault
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  </span>
+                </div>
+              </button>
+            )}
 
-      {/* Footer */}
-      <div className="px-4 md:px-8 py-6" style={{ borderTop: '1px solid rgba(0,201,201,0.05)' }}>
-        <div className="flex justify-between items-center">
-          <p style={{ fontFamily: mono, fontSize: 10, color: '#1a3a3a', textTransform: 'uppercase', letterSpacing: 1 }}>
-            Perry Hub v2.0 · By Kuro
-          </p>
-          <p style={{ fontFamily: mono, fontSize: 10, color: '#1a3a3a', textTransform: 'uppercase', letterSpacing: 1 }}>
-            M:{mangaSources.length} · A:{animeSources.length} · Alt:{altSources.length}
-          </p>
-        </div>
+            {/* Continue shelf */}
+            {recents.length > 0 && (
+              <section className="mt-7" aria-label="Continue">
+                <SectionHeader color="var(--accent)" title="Continue" count={recents.length} />
+                <div className="shelf no-scrollbar">
+                  {recents.map((recent, i) => (
+                    <RecentCard
+                      key={recent.url}
+                      recent={recent}
+                      index={i}
+                      mounted={mounted}
+                      onSelect={() => onSelect(recent.url, cleanSourceName(recent.name))}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Bookmarks shelf */}
+            <section className="mt-7" aria-label="Bookmarks">
+              <SectionHeader
+                color={TAB_META.bookmarks.color}
+                title="Bookmarks"
+                count={bookmarks.length}
+                action={bookmarks.length > 0 ? { label: 'See all', onClick: () => onOpenVaultTab('bookmarks') } : undefined}
+              />
+              {bookmarks.length > 0 ? (
+                <div className="shelf no-scrollbar">
+                  {bookmarks.map((b, i) => (
+                    <ShelfCard
+                      key={`${b.url}:${i}`}
+                      source={bookmarkToSource(b)}
+                      index={i}
+                      onOpen={() => onOpenDetail(bookmarkToSource(b), 'bookmarks')}
+                    />
+                  ))}
+                </div>
+              ) : loading ? (
+                <ShelfSkeleton />
+              ) : (
+                <div className="card flex items-center gap-3 rounded-2xl px-4 py-3.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ffb020]/15 text-[#ffb020]">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <p className="text-[12.5px] leading-snug text-white/50">
+                    No bookmarks yet — open any source and tap <span className="font-medium text-white/75">Save</span> to pin it here.
+                  </p>
+                </div>
+              )}
+            </section>
+
+            {/* Quick tiles */}
+            <section className="mt-7" aria-label="Quick access">
+              <SectionHeader color="var(--accent)" title="Explore" />
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {QUICK_ACCESS_TABS.map((tab, i) => {
+                  const meta = TAB_META[tab]
+                  const isIptv = tab === 'iptv'
+                  const count = tab === 'manga' ? mangaSources.length : tab === 'anime' ? animeSources.length : altSources.length
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => onOpenVaultTab(tab)}
+                      aria-label={`Open ${meta.label}`}
+                      className="press card animate-rise relative min-h-[104px] overflow-hidden rounded-2xl p-4 text-left outline-offset-[-2px]"
+                      style={{ animationDuration: '0.24s', animationDelay: `${i * 0.04}s` }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className="flex h-9 w-9 items-center justify-center rounded-xl"
+                          style={{ background: `${meta.color}1f`, color: meta.color }}
+                        >
+                          <TabGlyph tab={tab} size={19} />
+                        </span>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-white/25">
+                          <path d="M7 17L17 7" />
+                          <polyline points="8 7 17 7 17 16" />
+                        </svg>
+                      </div>
+                      <p
+                        className={`mt-3 leading-none text-white ${isIptv ? 'text-[22px] tracking-[0.06em]' : 'text-[26px]'}`}
+                        style={{ fontFamily: display }}
+                      >
+                        {isIptv ? 'LIVE TV' : loading ? '—' : count}
+                      </p>
+                      <p className="mt-1.5 text-[9.5px] uppercase tracking-[0.16em] text-white/45" style={{ fontFamily: mono }}>
+                        {isIptv ? 'IPTV channels' : `${meta.label} sources`}
+                      </p>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+
+            {/* Source shelves */}
+            {!loading && totalSources === 0 ? (
+              <div className="card mt-7 flex items-center gap-4 rounded-2xl p-5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f87171]/10 text-[#f87171]">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white/90">Sources didn&apos;t load</p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-white/45">
+                    Check your connection and pull down to refresh, or retry.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void onRefresh()}
+                  className="press min-h-[44px] shrink-0 rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-accent-ink"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              REPO_TABS.map((tab) => {
+                const list = reposByTab[tab]
+                const meta = TAB_META[tab]
+                if (!loading && list.length === 0) return null
+                return (
+                  <section key={tab} className="mt-7" aria-label={`${meta.label} sources`}>
+                    <SectionHeader
+                      color={meta.color}
+                      title={meta.label}
+                      count={list.length}
+                      action={{ label: 'See all', onClick: () => onOpenVaultTab(tab) }}
+                    />
+                    {loading && list.length === 0 ? (
+                      <ShelfSkeleton />
+                    ) : (
+                      <div className="shelf no-scrollbar">
+                        {list.slice(0, SHELF_SIZE).map((source, i) => (
+                          <ShelfCard
+                            key={`${getValidSourceUrl(source) || source.name}:${i}`}
+                            source={source}
+                            tab={tab}
+                            index={i}
+                            onOpen={() => onOpenDetail(source, tab)}
+                          />
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => onOpenVaultTab(tab)}
+                          aria-label={`See all ${meta.label} sources`}
+                          className="press card flex h-[146px] w-[108px] shrink-0 flex-col items-center justify-center gap-2 rounded-2xl text-white/60"
+                        >
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.04]">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <polyline points="9 18 15 12 9 6" />
+                            </svg>
+                          </span>
+                          <span className="text-[9.5px] uppercase tracking-[0.12em]" style={{ fontFamily: mono }}>See all</span>
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )
+              })
+            )}
+
+            {/* Footer */}
+            <footer className="mt-10 flex items-center justify-between gap-3 border-t border-white/[0.05] pt-5">
+              <p className="text-[9.5px] uppercase tracking-[0.14em] text-white/25" style={{ fontFamily: mono }}>
+                Perry Hub v2.1 · By Kuro
+              </p>
+              <p className="text-[9.5px] uppercase tracking-[0.14em] text-white/25" style={{ fontFamily: mono }}>
+                M:{mangaSources.length} · A:{animeSources.length} · Alt:{altSources.length}
+              </p>
+            </footer>
+          </>
+        )}
       </div>
     </div>
   )

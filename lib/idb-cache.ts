@@ -112,3 +112,40 @@ export async function writeCache<T>(key: string, value: T): Promise<void> {
   }
   safeStorage.setJSON(key, entry, 'session')
 }
+
+/**
+ * Clears cached repo/IPTV data, the IndexedDB store and the service-worker
+ * caches (settings/bookmarks are untouched). Used by Settings → Clear cache.
+ */
+export async function clearAppCache(): Promise<void> {
+  try {
+    if (dbPromise) {
+      const db = await dbPromise.catch(() => null)
+      db?.close()
+      dbPromise = null
+    }
+  } catch {
+    dbPromise = null
+  }
+  try {
+    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(DB_NAME)
+  } catch {
+    // ignore
+  }
+  try {
+    safeStorage.removeItem('repos_cache_v1', 'session')
+    safeStorage.removeItem('iptv_channels_cache_v1', 'session')
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys()
+      await Promise.all(
+        keys.filter((key) => key.startsWith('perryhub-')).map((key) => caches.delete(key)),
+      )
+    }
+  } catch {
+    // ignore
+  }
+}

@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar'
 import HomeScreen from '@/components/HomeScreen'
 import MobileTabBar from '@/components/MobileTabBar'
 import AuthScreen from '@/components/AuthScreen'
+import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailSheet'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
 import { Source, VaultTab } from '@/lib/types'
@@ -40,11 +41,12 @@ export default function Home() {
     register, login, continueAsGuest, logout,
     toggleBookmark, isBookmarked, addRecent,
   } = useFirebase()
-  const { repos, loading } = useRepos()
+  const { repos, loading, refresh } = useRepos()
 
   const [vaultOpen, setVaultOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [vaultInitialTab, setVaultInitialTab] = useState<VaultTab>('manga')
+  const [detail, setDetail] = useState<{ source: Source; origin?: DetailOrigin } | null>(null)
   // iframeSrc is the fully-resolved URL set only after proxy/direct decision is made
   const [iframeSrc, setIframeSrc] = useState('')
   const [frameUrl, setFrameUrl] = useState('')
@@ -55,6 +57,18 @@ export default function Home() {
   const [embedIssue, setEmbedIssue] = useState('')
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const proxyCheckControllerRef = useRef<AbortController | null>(null)
+
+  // Theme: CSS variables are read from <html> so portaled surfaces (detail
+  // sheet, pickers, IPTV player) inherit the accent and AMOLED background.
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.accent = settings.accent || 'teal'
+    if (settings.amoled) root.dataset.amoled = 'true'
+    else delete root.dataset.amoled
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]')
+    if (themeMeta) themeMeta.setAttribute('content', settings.amoled ? '#000000' : '#05090a')
+  }, [settings.accent, settings.amoled])
 
   const handleSelect = useCallback(
     async (url: string, name: string) => {
@@ -164,6 +178,23 @@ export default function Home() {
     toggleBookmark(source)
   }, [toggleBookmark])
 
+  const handleOpenDetail = useCallback((source: Source, origin?: DetailOrigin) => {
+    setDetail({ source, origin })
+  }, [])
+
+  const closeDetail = useCallback(() => setDetail(null), [])
+
+  // Opening embedded from the detail sheet (which may sit above the Vault)
+  // closes both overlays before the frame takes over.
+  const handleOpenEmbedded = useCallback(
+    (url: string, name: string) => {
+      setVaultOpen(false)
+      setDetail(null)
+      void handleSelect(url, name)
+    },
+    [handleSelect],
+  )
+
   const handleFrameLoad = useCallback(() => {
     const iframe = iframeRef.current
     if (!iframe) return
@@ -250,7 +281,7 @@ export default function Home() {
         new Set(
           [...repos.manga, ...repos.anime, ...repos.alternative]
             .map((s) => s.lang)
-            .filter(Boolean),
+            .filter((lang): lang is string => Boolean(lang) && lang.toLowerCase() !== 'all'),
         ),
       ).sort() as string[],
     [repos],
@@ -258,9 +289,19 @@ export default function Home() {
 
   if (authMode === 'loading') {
     return (
-      <div className="h-dvh fixed inset-0 flex items-center justify-center" style={{ background: '#060d0e' }}>
-        <div style={{ fontFamily: display, fontSize: 24, letterSpacing: 4, color: '#4a9090' }}>
-          PERRY HUB
+      <div className="app-shell h-dvh fixed inset-0 flex flex-col items-center justify-center gap-3">
+        <div
+          className="text-[30px] leading-none tracking-[0.2em] text-white"
+          style={{ fontFamily: display }}
+        >
+          PERRY <span className="text-accent">HUB</span>
+        </div>
+        <div
+          className="flex items-center gap-2 text-[9.5px] uppercase tracking-[0.22em] text-white/40"
+          style={{ fontFamily: mono }}
+        >
+          <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+          Preparing your shelf
         </div>
       </div>
     )
@@ -278,7 +319,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="h-dvh flex flex-col overflow-hidden">
+      <div className="app-shell h-dvh flex flex-col overflow-hidden">
         <Navbar
           onOpenVault={openVault}
           onOpenVaultTab={handleOpenVaultTab}
@@ -293,9 +334,9 @@ export default function Home() {
           onOpenSettings={openSettings}
         />
 
-        <main className="flex-1 overflow-hidden relative">
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {frameUrl ? (
-            <>
+            <div className="absolute inset-0">
               <iframe
                 ref={iframeRef}
                 src={iframeSrc}
@@ -315,76 +356,73 @@ export default function Home() {
                 allowFullScreen
               />
               {embedIssue ? (
-                <div className="absolute inset-0 grid place-items-center p-6">
+                <div className="absolute inset-0 grid place-items-center p-5">
                   <div
                     role="alert"
-                    className="w-full max-w-xl rounded-xl p-6"
-                    style={{
-                      background: 'rgba(10, 26, 27, 0.96)',
-                      border: '1px solid rgba(0,201,201,0.18)',
-                      boxShadow: '0 24px 80px rgba(0,0,0,0.45)',
-                    }}
+                    className="card animate-rise w-full max-w-md rounded-[24px] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+                    style={{ background: 'var(--surface)' }}
                   >
-                    <h2
-                      className="mb-3"
-                      style={{ fontFamily: display, fontSize: 30, letterSpacing: 2, color: '#e8f5f5' }}
+                    <p
+                      className="text-[9.5px] uppercase tracking-[0.2em] text-[#fb923c]"
+                      style={{ fontFamily: mono }}
                     >
-                      Embedded View Unavailable
-                    </h2>
-                    <p className="mb-5" style={{ color: 'rgba(232,245,245,0.78)', lineHeight: 1.6 }}>
-                      {embedIssue}
+                      Embed blocked
                     </p>
-                    <div className="flex flex-wrap gap-3">
+                    <h2
+                      className="mt-2 text-[30px] leading-[0.95] tracking-[0.05em] text-white"
+                      style={{ fontFamily: display }}
+                    >
+                      EMBEDDED VIEW UNAVAILABLE
+                    </h2>
+                    <p className="mt-3 text-[13px] leading-relaxed text-white/60">{embedIssue}</p>
+                    <div className="mt-5 flex flex-wrap gap-2.5">
                       <button
                         type="button"
                         onClick={() => {
                           const urlToOpen = isPublicHttpUrl(rawUrl) ? rawUrl : frameUrl
                           openExternal(urlToOpen)
                         }}
-                        className="min-h-[44px] px-4 py-2 rounded transition-colors hover:bg-[rgba(0,201,201,0.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-                        style={{
-                          background: 'rgba(0,201,201,0.12)',
-                          border: '1px solid rgba(0,201,201,0.28)',
-                          color: '#00c9c9',
-                          fontFamily: mono,
-                          fontSize: 11,
-                          letterSpacing: 1,
-                          textTransform: 'uppercase',
-                        }}
+                        className="press min-h-[48px] flex-1 rounded-2xl bg-accent px-4 text-[13.5px] font-semibold text-accent-ink"
                       >
                         Open in Tab
                       </button>
                       <button
                         type="button"
                         onClick={dismissIssue}
-                        className="min-h-[44px] px-4 py-2 rounded transition-colors hover:bg-[rgba(232,245,245,0.08)] hover:text-[rgba(232,245,245,0.9)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-                        style={{
-                          background: 'transparent',
-                          border: '1px solid rgba(255,255,255,0.12)',
-                          color: 'rgba(232,245,245,0.6)',
-                          fontFamily: mono,
-                          fontSize: 11,
-                          letterSpacing: 1,
-                          textTransform: 'uppercase',
-                        }}
+                        className="press min-h-[48px] rounded-2xl border border-white/[0.1] bg-white/[0.04] px-4 text-[13.5px] font-medium text-white/75"
                       >
                         Dismiss
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={handleHome}
+                      className="press-sm mt-3 min-h-[44px] w-full rounded-xl text-[10px] uppercase tracking-[0.14em] text-white/45 hover:text-white"
+                      style={{ fontFamily: mono }}
+                    >
+                      Back to home
+                    </button>
                   </div>
                 </div>
               ) : null}
-            </>
+            </div>
           ) : (
             <>
               <HomeScreen
                 onOpenVault={openVault}
-                mangaSources={repos.manga}
                 onOpenVaultTab={handleOpenVaultTab}
+                mangaSources={repos.manga}
                 animeSources={repos.anime}
                 altSources={repos.alternative}
                 onSelect={handleSelect}
+                onOpenDetail={handleOpenDetail}
                 recents={settings.recents || []}
+                bookmarks={settings.bookmarks || []}
+                loading={loading}
+                onRefresh={refresh}
+                cloudStatus={status}
+                perryId={perryId}
+                authMode={authMode}
               />
               {/* Bottom navigation — hidden while a source is embedded */}
               <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} />
@@ -400,14 +438,13 @@ export default function Home() {
           loading={loading}
           settings={settings}
           onSave={saveSettings}
-          onSelect={handleSelect}
+          onOpenDetail={handleOpenDetail}
           onBookmark={handleBookmark}
           isBookmarked={isBookmarked}
-          uid={user?.uid || ''}
-          status={status}
-          perryId={perryId}
+          onRefresh={refresh}
           authMode={authMode}
-          onLogout={logout}
+          perryId={perryId}
+          uid={user?.uid || ''}
         />
 
         <SettingsPanel
@@ -421,6 +458,17 @@ export default function Home() {
           perryId={perryId}
           authMode={authMode}
           onLogout={logout}
+          onCacheCleared={refresh}
+        />
+
+        <SourceDetailSheet
+          source={detail?.source || null}
+          origin={detail?.origin}
+          preferExternal={!!settings.preferExternal}
+          onClose={closeDetail}
+          onOpenEmbedded={handleOpenEmbedded}
+          onBookmark={handleBookmark}
+          isBookmarked={isBookmarked}
         />
       </div>
     </MotionConfig>

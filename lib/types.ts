@@ -28,12 +28,28 @@ export interface RecentSource {
   visitedAt: string
 }
 
+export type AccentId = 'teal' | 'orange' | 'violet'
+
+export const ACCENT_OPTIONS: { id: AccentId; label: string; color: string }[] = [
+  { id: 'teal', label: 'Teal', color: '#00c9c9' },
+  { id: 'orange', label: 'Orange', color: '#ff8c42' },
+  { id: 'violet', label: 'Violet', color: '#a78bfa' },
+]
+
 export interface UserSettings {
   showNSFW: boolean
   prefLang: string
   dnsProvider: string
   bookmarks: BookmarkedSource[]
   recents: RecentSource[]
+  /** UI chrome accent (buttons, highlights). Per-section colors stay fixed. */
+  accent?: AccentId
+  /** True-black background for OLED screens. */
+  amoled?: boolean
+  /** Saved IPTV stream URLs. */
+  iptvFavorites?: string[]
+  /** Prefer opening sources in a new browser tab instead of embedded. */
+  preferExternal?: boolean
   updatedAt?: string
 }
 

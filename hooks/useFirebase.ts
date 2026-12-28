@@ -21,6 +21,10 @@ const DEFAULT_SETTINGS: UserSettings = {
   dnsProvider: 'none',
   bookmarks: [],
   recents: [],
+  accent: 'teal',
+  amoled: false,
+  iptvFavorites: [],
+  preferExternal: false,
 }
 
 const MAX_RECENTS = 10

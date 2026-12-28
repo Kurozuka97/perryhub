@@ -3,13 +3,21 @@ import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import { Channel } from '@/lib/types'
 import { useIPTV } from '@/hooks/useIPTV'
-import Picker from './Picker'
+import { usePullToRefresh } from '@/hooks/usePullToRefresh'
+import PullIndicator from './PullIndicator'
+import TabGlyph from './TabGlyph'
 
 const IPTVPlayer = dynamic(() => import('./IPTVPlayer'), { ssr: false })
+const MiniPlayer = dynamic(() => import('./MiniPlayer'), { ssr: false })
 
 type StreamStatus = 'checking' | 'live' | 'dead'
 
 const mono = 'var(--font-mono), monospace'
+
+interface Props {
+  favorites?: string[]
+  onToggleFavorite?: (url: string) => void
+}
 
 function useStreamCheck() {
   const [streamStatus, setStreamStatus] = useState<Record<string, StreamStatus>>({})
@@ -67,18 +75,40 @@ function useStreamCheck() {
   return { streamStatus, checkStream }
 }
 
-function ChannelCard({
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`press-sm flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[10.5px] uppercase tracking-[0.08em] ${
+        active
+          ? 'border-transparent bg-accent font-semibold text-accent-ink'
+          : 'border-white/[0.08] bg-white/[0.03] text-white/60'
+      }`}
+      style={{ fontFamily: mono }}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ChannelRow({
   channel,
   onPlay,
   streamStatus,
   onVisible,
   index,
+  favorite,
+  onToggleFavorite,
 }: {
   channel: Channel
   onPlay: (ch: Channel) => void
   streamStatus: StreamStatus | undefined
   onVisible: (url: string) => void
   index: number
+  favorite: boolean
+  onToggleFavorite?: (url: string) => void
 }) {
   const ref = useRef<HTMLButtonElement>(null)
 
@@ -92,191 +122,341 @@ function ChannelCard({
           observer.disconnect()
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.1 },
     )
     observer.observe(el)
     return () => observer.disconnect()
   }, [channel.url, onVisible])
 
-  function getDotColor() {
-    if (streamStatus === 'live') return '#00ff88'
-    if (streamStatus === 'dead') return '#ff4444'
-    if (streamStatus === 'checking') return '#ff8c42'
-    return '#1a3a3a'
-  }
+  const dotColor = streamStatus === 'live'
+    ? '#00ff88'
+    : streamStatus === 'dead'
+      ? '#f87171'
+      : streamStatus === 'checking'
+        ? '#ff8c42'
+        : 'rgba(255,255,255,0.25)'
 
   const dotLabel = streamStatus === 'live' ? 'Stream is live'
     : streamStatus === 'dead' ? 'Stream is unavailable'
-    : streamStatus === 'checking' ? 'Checking stream'
-    : 'Not checked yet'
+      : streamStatus === 'checking' ? 'Checking stream'
+        : 'Not checked yet'
+
+  const sub = [channel.group, channel.country, channel.language].filter(Boolean).join(' · ') || channel.source || 'IPTV'
 
   return (
-    <button
-      ref={ref}
-      type="button"
-      onClick={() => onPlay(channel)}
-      className="animate-rise text-left rounded p-4 transition-colors bg-[#0a1a1b] border border-[rgba(0,201,201,0.07)] hover:border-[rgba(0,201,201,0.3)] hover:bg-[#0d2022] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer"
-      style={{ animationDuration: '0.2s', animationDelay: `${Math.min((index % 24) * 0.015, 0.3)}s` }}
+    <div
+      className="animate-rise relative"
+      style={{ animationDuration: '0.2s', animationDelay: `${Math.min((index % 16) * 0.02, 0.24)}s` }}
     >
-      <div className="flex items-center gap-3 mb-2">
-        {channel.logo ? (
-          <img
-            src={channel.logo}
-            alt=""
-            width={32}
-            height={32}
-            loading="lazy"
-            decoding="async"
-            style={{ width: 32, height: 32, objectFit: 'contain', borderRadius: 4, flexShrink: 0 }}
-            onError={e => { e.currentTarget.style.display = 'none' }}
-          />
-        ) : (
-          <div style={{
-            width: 32, height: 32, borderRadius: 4, flexShrink: 0,
-            background: 'rgba(0,201,201,0.12)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00c9c9" strokeWidth="2" aria-hidden="true">
-              <rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/>
-            </svg>
-          </div>
-        )}
-        <span className="text-sm font-medium truncate" style={{ color: 'rgba(232,245,245,0.9)' }}>
-          {channel.name}
-        </span>
-      </div>
-      <div className="flex items-center justify-between">
-        <span style={{ fontFamily: mono, fontSize: 10, color: '#a0c4c4', textTransform: 'uppercase', letterSpacing: 1 }}>
-          {channel.country || 'N/A'}
-        </span>
-        <span className="sr-only" aria-live="polite">
-          {dotLabel}
-        </span>
-        <div
+      <button
+        ref={ref}
+        type="button"
+        onClick={() => onPlay(channel)}
+        className="press-sm card flex min-h-[68px] w-full items-center gap-3 rounded-2xl py-2.5 pl-3 pr-12 text-left outline-offset-[-2px]"
+      >
+        {/* Logo (fallback glyph stays underneath if the logo fails to load) */}
+        <span
           aria-hidden="true"
-          className="w-1.5 h-1.5 rounded-full transition-all duration-300"
-          style={{
-            background: getDotColor(),
-            boxShadow: streamStatus === 'live' ? '0 0 6px #00ff88' : 'none',
-          }}
-        />
-      </div>
-    </button>
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.05] bg-white/[0.04] text-accent"
+        >
+          <TabGlyph tab="iptv" size={18} />
+          {channel.logo ? (
+            <img
+              src={channel.logo}
+              alt=""
+              width={44}
+              height={44}
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full bg-[var(--surface-2)] object-contain p-1"
+              onError={(e) => { e.currentTarget.style.display = 'none' }}
+            />
+          ) : null}
+        </span>
+
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-[13.5px] font-semibold leading-snug text-white/90">{channel.name}</span>
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-300"
+              style={{
+                background: dotColor,
+                boxShadow: streamStatus === 'live' ? '0 0 6px rgba(0,255,136,0.7)' : 'none',
+              }}
+            />
+          </span>
+          <span className="mt-0.5 block truncate text-[10.5px] text-white/45" style={{ fontFamily: mono }}>
+            {sub}
+          </span>
+          <span className="sr-only" aria-live="polite">{dotLabel}</span>
+        </span>
+      </button>
+
+      {onToggleFavorite && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onToggleFavorite(channel.url) }}
+          aria-label={favorite ? `Remove ${channel.name} from favourites` : `Add ${channel.name} to favourites`}
+          aria-pressed={favorite}
+          className="press absolute right-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill={favorite ? 'var(--accent)' : 'none'} stroke={favorite ? 'var(--accent)' : 'rgba(255,255,255,0.58)'} strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
+          </svg>
+        </button>
+      )}
+    </div>
   )
 }
 
-export default function IPTVTab() {
-  const { channels, loading, error } = useIPTV()
+export default function IPTVTab({ favorites = [], onToggleFavorite }: Props) {
+  const { channels, loading, error, refresh } = useIPTV()
   const { streamStatus, checkStream } = useStreamCheck()
   const [search, setSearch] = useState('')
+  const [group, setGroup] = useState('all')
   const [country, setCountry] = useState('all')
+  const [favOnly, setFavOnly] = useState(false)
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const [limit, setLimit] = useState(200)
+  const [retrying, setRetrying] = useState(false)
 
-  const countries = useMemo(() => {
-    return Array.from(new Set(channels.map(c => c.country).filter((v): v is string => Boolean(v)))).sort()
-  }, [channels])
+  const pull = usePullToRefresh(refresh, !loading)
 
-  const countryOptions = useMemo(
-    () => [{ value: 'all', label: 'All Countries' }, ...countries.map(c => ({ value: c, label: c }))],
-    [countries],
+  const favSet = useMemo(() => new Set(favorites), [favorites])
+
+  const groups = useMemo(
+    () => Array.from(new Set(channels.map((c) => c.group).filter((v): v is string => Boolean(v)))).sort(),
+    [channels],
   )
 
+  const countries = useMemo(
+    () => Array.from(new Set(channels.map((c) => c.country).filter((v): v is string => Boolean(v)))).sort(),
+    [channels],
+  )
+
+  const query = search.trim().toLowerCase()
+
   const filtered = useMemo(() => {
-    return channels.filter(c => {
-      const matchSearch = c.name.toLowerCase().includes(search.toLowerCase())
-      const matchCountry = country === 'all' || c.country === country
-      return matchSearch && matchCountry
+    return channels.filter((c) => {
+      if (favOnly && !favSet.has(c.url)) return false
+      if (group !== 'all' && c.group !== group) return false
+      if (country !== 'all' && c.country !== country) return false
+      if (query) {
+        const inName = c.name.toLowerCase().includes(query)
+        const inGroup = (c.group || '').toLowerCase().includes(query)
+        if (!inName && !inGroup) return false
+      }
+      return true
     })
-  }, [channels, search, country])
+  }, [channels, favOnly, favSet, group, country, query])
 
   // Reset pagination when the result set changes (never inside useMemo).
   useEffect(() => {
     setLimit(200)
-  }, [search, country, channels])
+  }, [search, group, country, favOnly, channels])
+
+  // Drop stale filters if the playlist changed underneath them.
+  useEffect(() => {
+    if (group !== 'all' && !groups.includes(group)) setGroup('all')
+  }, [groups, group])
+  useEffect(() => {
+    if (country !== 'all' && !countries.includes(country)) setCountry('all')
+  }, [countries, country])
 
   const visible = filtered.slice(0, limit)
-  const closePlayer = useCallback(() => setActiveChannel(null), [])
+  const hasActiveFilters = favOnly || group !== 'all' || country !== 'all' || query.length > 0
 
-  if (error) return (
-    <div className="flex items-center justify-center h-48" role="alert">
-      <p style={{ fontFamily: mono, fontSize: 11, color: '#f87171', textTransform: 'uppercase', letterSpacing: 2 }}>
-        Failed to load channels
-      </p>
-    </div>
-  )
+  const resetFilters = () => {
+    setSearch('')
+    setGroup('all')
+    setCountry('all')
+    setFavOnly(false)
+  }
+
+  const handlePlay = useCallback((ch: Channel) => {
+    setActiveChannel((prev) => (prev?.url === ch.url ? prev : ch))
+  }, [])
+
+  const handleRetry = async () => {
+    setRetrying(true)
+    try {
+      await refresh()
+    } finally {
+      setRetrying(false)
+    }
+  }
 
   return (
-    <>
-      {activeChannel && (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {expanded && activeChannel && (
         <IPTVPlayer
           url={activeChannel.url}
           name={activeChannel.name}
-          onClose={closePlayer}
+          onClose={() => setExpanded(false)}
         />
       )}
 
       {/* Filter bar */}
-      <div className="shrink-0 px-4 md:px-8 py-4 flex flex-wrap gap-3 items-center" style={{ borderBottom: '1px solid rgba(0,201,201,0.05)' }}>
-        <div className="flex-1 min-w-[160px] flex items-center gap-3 pb-2" style={{ borderBottom: '1px solid rgba(0,201,201,0.1)' }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1a3a3a" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-          <input
-            type="search"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            aria-label="Search channels"
-            placeholder="Search channels..."
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="search"
-            className="flex-1 bg-transparent outline-none uppercase min-w-0"
-            style={{ fontFamily: mono, fontSize: 11, color: '#e8f5f5' }}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              aria-label="Clear channel search"
-              className="flex items-center justify-center min-h-[40px] px-2 hover:text-[#e8f5f5] transition-colors bg-transparent border-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-              style={{ fontFamily: mono, fontSize: 10, color: '#4a8888' }}
-            >
-              Clear
-            </button>
-          )}
+      <div className="shrink-0 space-y-2.5 border-b border-white/[0.05] px-4 pb-3 pt-1 md:px-8">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-white/40">
+              <circle cx="11" cy="11" r="7.5" />
+              <path d="m21 21-4.35-4.35" />
+            </svg>
+            <label htmlFor="iptv-search" className="sr-only">Search channels</label>
+            <input
+              id="iptv-search"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search channels…"
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              className="min-w-0 flex-1 bg-transparent text-white/90 outline-none placeholder:text-white/35"
+              style={{ fontSize: 14 }}
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear channel search"
+                className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
+              >
+                <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                  <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+          <span aria-live="polite" className="shrink-0 text-[10px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: mono }}>
+            {filtered.length}
+          </span>
         </div>
 
-        <Picker
-          value={country}
-          options={countryOptions}
-          onChange={setCountry}
-          ariaLabel="Filter by country"
-        />
+        {/* Category / favourites chips */}
+        {!loading && channels.length > 0 && (
+          <>
+            <div className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain pb-0.5" role="group" aria-label="Channel categories">
+              <Chip active={favOnly} onClick={() => setFavOnly((v) => !v)}>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill={favOnly ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
+                </svg>
+                Favorites {favorites.length > 0 ? favorites.length : ''}
+              </Chip>
+              <Chip active={!favOnly && group === 'all'} onClick={() => { setFavOnly(false); setGroup('all') }}>
+                All
+              </Chip>
+              {groups.map((g) => (
+                <Chip
+                  key={g}
+                  active={!favOnly && group === g}
+                  onClick={() => { setFavOnly(false); setGroup(group === g ? 'all' : g) }}
+                >
+                  {g}
+                </Chip>
+              ))}
+            </div>
 
-        <span aria-live="polite" style={{ fontFamily: mono, fontSize: 10, color: '#6ababa', flexShrink: 0 }}>
-          {visible.length}/{filtered.length} channels
-        </span>
+            {countries.length > 0 && (
+              <div className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain pb-0.5" role="group" aria-label="Channel countries">
+                <Chip active={country === 'all'} onClick={() => setCountry('all')}>All countries</Chip>
+                {countries.map((c) => (
+                  <Chip key={c} active={country === c} onClick={() => setCountry(country === c ? 'all' : c)}>
+                    {c}
+                  </Chip>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Grid */}
-      <div className="flex-1 overflow-y-auto overscroll-contain px-4 md:px-8 py-6">
+      {/* Docked mini player — keeps playing while the list scrolls */}
+      {activeChannel && !expanded && (
+        <div className="shrink-0 px-4 pt-3 md:px-8">
+          <MiniPlayer
+            channel={activeChannel}
+            onExpand={() => setExpanded(true)}
+            onClose={() => setActiveChannel(null)}
+          />
+        </div>
+      )}
+
+      {/* Channel list */}
+      <div
+        {...pull.handlers}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-3 md:px-8"
+      >
+        <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
+
         {loading ? (
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="h-20 rounded animate-pulse" style={{ background: '#0a1a1b' }} />
+          <div className="flex flex-col gap-2" aria-hidden="true">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="h-[68px] animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.03]" />
             ))}
+          </div>
+        ) : error && channels.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center" role="alert">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-[#f87171]">
+              <TabGlyph tab="iptv" size={22} />
+            </div>
+            <p className="mt-4 text-sm font-medium text-white/80">Failed to load channels</p>
+            <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">
+              The playlists could not be reached. Check your connection and try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleRetry()}
+              disabled={retrying}
+              className="press mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-accent px-5 text-[12.5px] font-semibold text-accent-ink disabled:opacity-50"
+            >
+              {retrying ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-accent/70">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill={favOnly ? 'none' : 'currentColor'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
+              </svg>
+            </div>
+            <p className="mt-4 text-sm font-medium text-white/80">
+              {favOnly && favorites.length === 0 ? 'No favorites yet' : 'No channels match'}
+            </p>
+            <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">
+              {favOnly && favorites.length === 0
+                ? 'Tap the star on any channel to keep it one tap away.'
+                : 'Try clearing the filters or searching for something else.'}
+            </p>
+            {hasActiveFilters && !(favOnly && favorites.length === 0) && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="press mt-4 inline-flex min-h-[44px] items-center rounded-full border border-white/[0.1] bg-white/[0.04] px-5 text-[12px] font-medium text-white/75"
+              >
+                Reset filters
+              </button>
+            )}
           </div>
         ) : (
           <>
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }}>
+            <div className="flex flex-col gap-2">
               {visible.map((channel, i) => (
-                <ChannelCard
+                <ChannelRow
                   key={channel.url}
                   index={i}
                   channel={channel}
-                  onPlay={setActiveChannel}
+                  onPlay={handlePlay}
                   streamStatus={streamStatus[channel.url]}
                   onVisible={checkStream}
+                  favorite={favSet.has(channel.url)}
+                  onToggleFavorite={onToggleFavorite}
                 />
               ))}
             </div>
@@ -284,16 +464,16 @@ export default function IPTVTab() {
             {filtered.length > limit && (
               <button
                 type="button"
-                onClick={() => setLimit(l => l + 200)}
-                className="w-full min-h-[48px] py-3 mt-6 rounded transition-colors hover:text-[#00c9c9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer bg-transparent"
-                style={{ fontFamily: mono, fontSize: 10, color: '#4a8888', border: '1px solid rgba(0,201,201,0.1)', letterSpacing: 1, textTransform: 'uppercase' }}
+                onClick={() => setLimit((l) => l + 200)}
+                className="press mt-5 min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[10.5px] uppercase tracking-[0.12em] text-accent"
+                style={{ fontFamily: mono }}
               >
-                Load More — {filtered.length - limit} remaining
+                Load more — {filtered.length - limit} remaining
               </button>
             )}
           </>
         )}
       </div>
-    </>
+    </div>
   )
 }

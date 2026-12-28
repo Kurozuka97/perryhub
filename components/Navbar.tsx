@@ -1,5 +1,4 @@
 'use client'
-import { useState } from 'react'
 import { VaultTab, TAB_META } from '@/lib/types'
 import { isPublicHttpUrl } from '@/lib/net'
 
@@ -22,15 +21,17 @@ const NAV_TABS: { label: string; tab: VaultTab }[] = ['manga', 'anime', 'alterna
 )
 
 const mono = 'var(--font-mono), monospace'
+const display = 'var(--font-display), sans-serif'
 
-export default function Navbar({ onOpenVault, onOpenVaultTab, frameActive, onHome, sourceName, sourceStatus, frameUrl, rawUrl, authMode, perryId, onOpenSettings }: Props) {
-  const [menuOpen, setMenuOpen] = useState(false)
-
+export default function Navbar({
+  onOpenVault, onOpenVaultTab, frameActive, onHome, sourceName, sourceStatus,
+  frameUrl, rawUrl, authMode, perryId, onOpenSettings,
+}: Props) {
   const statusColor = {
-    idle: '#1a3a3a',
+    idle: 'rgba(255,255,255,0.35)',
     loading: '#ff8c42',
-    live: '#00c9c9',
-    error: '#ff4444',
+    live: 'var(--accent)',
+    error: '#f87171',
   }[sourceStatus]
 
   const statusLabel = {
@@ -48,164 +49,149 @@ export default function Navbar({ onOpenVault, onOpenVaultTab, frameActive, onHom
   }
 
   const iconButtonClass =
-    'flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 px-2 md:px-3 py-2 rounded transition-colors bg-transparent border border-[rgba(0,201,201,0.25)] text-[#00c9c9] hover:bg-[rgba(0,201,201,0.08)] hover:border-[rgba(0,201,201,0.45)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer'
+    'press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/75 hover:text-white'
 
   return (
-    <>
-      <nav
-        aria-label="Main"
-        className="min-h-14 shrink-0 flex items-center justify-between px-4 md:px-8 z-50"
-        style={{
-          background: 'linear-gradient(to bottom, rgba(6,13,14,0.98), rgba(6,13,14,0.85))',
-          WebkitBackdropFilter: 'blur(12px)',
-          backdropFilter: 'blur(12px)',
-          borderBottom: '1px solid rgba(0,201,201,0.06)',
-          paddingTop: 'env(safe-area-inset-top)',
-          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
-          paddingRight: 'max(1rem, env(safe-area-inset-right))',
-        }}
-      >
+    <nav
+      aria-label="Main"
+      className="glass z-50 shrink-0 border-b border-white/[0.06]"
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+      }}
+    >
+      <div className="mx-auto flex min-h-[56px] w-full max-w-6xl items-center justify-between gap-2 px-1 md:px-5">
         {/* Left */}
-        <div className="flex items-center gap-4 md:gap-8">
+        {frameActive ? (
+          <button
+            type="button"
+            onClick={onHome}
+            aria-label="Back to home"
+            className="press -ml-1 flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-2.5 text-white/80 hover:text-white"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            <span className="text-[14px] font-medium">Home</span>
+          </button>
+        ) : (
           <button
             type="button"
             onClick={onHome}
             aria-label="Go to home screen"
-            className="min-h-[44px] md:min-h-0 flex items-center hover:opacity-80 transition-opacity bg-transparent border-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
+            className="press flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-xl pr-2"
           >
-            <span style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: 22, letterSpacing: 3, color: '#00c9c9' }}>
-              PERRY HUB
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-accent/30 bg-accent/15 text-[18px] leading-none text-accent"
+              style={{ fontFamily: display }}
+            >
+              P
+            </span>
+            <span className="text-[20px] leading-none tracking-[0.18em] text-white/95" style={{ fontFamily: display }}>
+              PERRY <span className="text-accent">HUB</span>
             </span>
           </button>
+        )}
 
-          {/* Desktop nav tabs */}
-          <div className="hidden md:flex items-center gap-6">
+        {/* Desktop nav tabs */}
+        {!frameActive && (
+          <div className="hidden items-center gap-1 md:flex">
             {NAV_TABS.map(({ label, tab }) => (
               <button
                 type="button"
                 key={tab}
                 onClick={() => onOpenVaultTab(tab)}
-                className="text-sm transition-colors text-[rgba(232,245,245,0.45)] hover:text-[#e8f5f5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] bg-transparent border-0 p-0 cursor-pointer"
-                style={{ fontWeight: 400 }}
+                className="press-sm min-h-[40px] rounded-xl px-3.5 text-[13.5px] text-white/55 transition-colors hover:bg-white/[0.05] hover:text-white"
               >
                 {label}
               </button>
             ))}
           </div>
-        </div>
+        )}
 
         {/* Right */}
         <div className="flex items-center gap-1.5 md:gap-2">
-          {/* Source status — compact on mobile */}
           {frameActive && (
-            <div
-              className="flex items-center gap-2 px-2 md:px-3 py-1.5 rounded"
-              style={{ background: 'rgba(0,201,201,0.06)', border: '1px solid rgba(0,201,201,0.1)' }}
-              role="status"
-              aria-label={`Source status: ${statusLabel}`}
-            >
+            <>
               <div
-                className="w-1.5 h-1.5 rounded-full shrink-0"
-                aria-hidden="true"
-                style={{ background: statusColor, boxShadow: sourceStatus === 'live' ? `0 0 6px ${statusColor}` : 'none' }}
-              />
-              <span className="hidden sm:block truncate max-w-[100px] uppercase" style={{ fontFamily: mono, fontSize: 10, color: '#4a8888', letterSpacing: 1 }}>
-                {sourceStatus === 'idle' ? 'Standby' : sourceName}
-              </span>
-            </div>
+                role="status"
+                aria-label={`Source status: ${statusLabel}`}
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.04] px-2.5 sm:px-3"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{
+                    background: statusColor,
+                    boxShadow: sourceStatus === 'live' ? '0 0 8px rgb(var(--accent-rgb) / 0.8)' : 'none',
+                    animation: sourceStatus === 'loading' ? 'pulse 1.2s ease-in-out infinite' : undefined,
+                  }}
+                />
+                <span
+                  className="hidden max-w-[120px] truncate text-[10px] uppercase tracking-[0.1em] text-white/60 lg:inline"
+                  style={{ fontFamily: mono }}
+                >
+                  {sourceStatus === 'live' ? sourceName : statusLabel}
+                </span>
+              </div>
+
+              {frameUrl && (
+                <button
+                  type="button"
+                  onClick={openInTab}
+                  aria-label="Open source in a new tab"
+                  className={`${iconButtonClass} border-accent/30 bg-accent/10 text-accent`}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                    <polyline points="15 3 21 3 21 9" />
+                    <line x1="10" y1="14" x2="21" y2="3" />
+                  </svg>
+                </button>
+              )}
+            </>
           )}
 
-          {/* Open in tab — icon-only on phones (essential on iOS where embedding is flaky) */}
-          {frameActive && frameUrl && (
-            <button
-              type="button"
-              onClick={openInTab}
-              aria-label="Open source in a new tab"
-              className={iconButtonClass}
-              style={{ fontFamily: mono, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                <polyline points="15 3 21 3 21 9"/>
-                <line x1="10" y1="14" x2="21" y2="3"/>
-              </svg>
-              <span className="hidden sm:inline">Open in Tab</span>
-            </button>
-          )}
-
-          {/* Account — icon-only on mobile */}
+          {/* Account / settings */}
           <button
             type="button"
             onClick={onOpenSettings}
             aria-label={authMode === 'user' && perryId ? `Open settings for ${perryId}` : 'Open settings (guest)'}
-            className={iconButtonClass}
-            style={{ fontFamily: mono, fontSize: 10, letterSpacing: 1 }}
+            className="press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/75 hover:text-white"
           >
             {authMode === 'user' && perryId ? (
-              <>
-                <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 4, flexShrink: 0, background: 'rgba(0,201,201,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display), sans-serif', fontSize: 12, color: '#00c9c9' }}>
-                  {perryId.charAt(0).toUpperCase()}
-                </span>
-                <span className="hidden sm:block">{perryId}</span>
-              </>
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-accent/35 bg-accent/15 text-[15px] leading-none text-accent"
+                style={{ fontFamily: display }}
+              >
+                {perryId.charAt(0).toUpperCase()}
+              </span>
             ) : (
-              <>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-                </svg>
-                <span className="hidden sm:block">Guest</span>
-              </>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+              </svg>
             )}
           </button>
 
-          {/* Vault button */}
-          <button
-            type="button"
-            onClick={onOpenVault}
-            aria-label="Open the Vault"
-            className={`${iconButtonClass} px-3 md:px-4 bg-[rgba(0,201,201,0.1)] hover:bg-[rgba(0,201,201,0.18)]`}
-            style={{ fontFamily: mono, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' }}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-            </svg>
-            <span className="hidden sm:block">Vault</span>
-          </button>
-
-          {/* Mobile hamburger for nav tabs */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={menuOpen}
-            className="md:hidden flex items-center justify-center w-11 h-11 rounded border border-[rgba(0,201,201,0.15)] text-[#4a8888] hover:text-[#00c9c9] hover:border-[rgba(0,201,201,0.35)] transition-colors bg-transparent cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9]"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-              {menuOpen ? <path d="M18 6L6 18M6 6l12 12"/> : <><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></>}
-            </svg>
-          </button>
-        </div>
-      </nav>
-
-      {/* Mobile dropdown menu */}
-      {menuOpen && (
-        <div
-          className="md:hidden shrink-0 flex flex-col"
-          style={{ background: 'rgba(6,13,14,0.98)', borderBottom: '1px solid rgba(0,201,201,0.06)', zIndex: 49 }}
-        >
-          {NAV_TABS.map(({ label, tab }) => (
+          {/* Desktop Vault button */}
+          {!frameActive && (
             <button
               type="button"
-              key={tab}
-              onClick={() => { onOpenVaultTab(tab); setMenuOpen(false) }}
-              className="px-6 min-h-[48px] text-left transition-colors text-[#4a8888] hover:text-[#00c9c9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] bg-transparent border-0 cursor-pointer"
-              style={{ fontFamily: mono, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, borderBottom: '1px solid rgba(0,201,201,0.04)' }}
+              onClick={onOpenVault}
+              className="press hidden min-h-[40px] items-center gap-2 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink md:inline-flex"
             >
-              {label}
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              Vault
             </button>
-          ))}
+          )}
         </div>
-      )}
-    </>
+      </div>
+    </nav>
   )
 }

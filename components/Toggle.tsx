@@ -7,6 +7,7 @@ interface Props {
   description?: string
 }
 
+/** iOS-style switch row: the whole 52px row is the tap target. */
 export default function Toggle({ enabled, onToggle, label, description }: Props) {
   return (
     <button
@@ -14,38 +15,23 @@ export default function Toggle({ enabled, onToggle, label, description }: Props)
       role="switch"
       aria-checked={enabled}
       onClick={onToggle}
-      className="w-full min-h-[48px] flex items-center justify-between gap-3 p-3 rounded-sm border border-white/5 hover:border-white/10 active:bg-white/5 transition-colors group focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c9c9] cursor-pointer bg-transparent"
+      className="press-sm flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-4 bg-transparent px-4 py-3 text-left outline-offset-[-2px]"
     >
-      <span className="flex flex-col gap-0.5 text-left min-w-0">
-        <span
-          className="font-medium text-teal-200 group-hover:text-teal-100 uppercase tracking-wide"
-          style={{ fontFamily: 'var(--font-mono), monospace', fontSize: 11 }}
-        >
-          {label}
-        </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[14px] font-medium leading-snug text-white/90">{label}</span>
         {description && (
-          <span
-            className="text-teal-500"
-            style={{ fontFamily: 'var(--font-mono), monospace', fontSize: 10 }}
-          >
-            {description}
-          </span>
+          <span className="mt-0.5 text-[11.5px] leading-snug text-white/45">{description}</span>
         )}
       </span>
 
-      {/* Toggle pill — visual stays compact, hit area is the whole row */}
       <span
         aria-hidden="true"
-        className={`relative w-10 h-6 rounded-full transition-colors duration-300 shrink-0 ${
-          enabled ? 'bg-gold-600/40 border border-gold-600/50' : 'bg-ink-700 border border-white/5'
-        }`}
+        className="relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors duration-200"
+        style={{ background: enabled ? 'var(--accent)' : 'rgba(255,255,255,0.16)' }}
       >
         <span
-          className={`absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full transition-all duration-300 ${
-            enabled
-              ? 'left-[20px] bg-gold-400 shadow-[0_0_6px_rgba(212,160,23,0.6)]'
-              : 'left-1 bg-silver-600'
-          }`}
+          className="absolute top-[3px] h-6 w-6 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] transition-transform duration-200"
+          style={{ transform: enabled ? 'translateX(23px)' : 'translateX(3px)' }}
         />
       </span>
     </button>

@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Channel } from '@/lib/types'
 import { UNIQUE_IPTV_SOURCES } from '@/lib/iptv-sources'
 import { parseM3U } from '@/lib/m3u'
@@ -40,6 +40,24 @@ async function fetchDirect(signal?: AbortSignal): Promise<Channel[]> {
   return dedupe(merged)
 }
 
+async function loadFromNetwork(signal?: AbortSignal): Promise<Channel[]> {
+  try {
+    const res = await fetch('/api/iptv', { signal, cache: 'no-store' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = (await res.json()) as Channel[]
+    if (!Array.isArray(data)) throw new Error('Invalid channel payload')
+    const deduped = dedupe(data)
+    if (deduped.length === 0) throw new Error('Empty channel payload')
+    void writeCache(CACHE_KEY, deduped)
+    return deduped
+  } catch (error) {
+    if (signal?.aborted) throw error
+    const deduped = await fetchDirect(signal)
+    void writeCache(CACHE_KEY, deduped)
+    return deduped
+  }
+}
+
 export function useIPTV() {
   const [channels, setChannels] = useState<Channel[]>([])
   const [loading, setLoading] = useState(true)
@@ -60,28 +78,12 @@ export function useIPTV() {
       }
 
       try {
-        const res = await fetch('/api/iptv', { signal: controller.signal })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const data = (await res.json()) as Channel[]
-        if (!Array.isArray(data)) throw new Error('Invalid channel payload')
-        const deduped = dedupe(data)
+        const deduped = await loadFromNetwork(controller.signal)
         if (cancelled) return
-        if (deduped.length === 0) {
-          setError(true)
-        } else {
-          writeCache(CACHE_KEY, deduped)
-          setChannels(deduped)
-        }
+        setChannels(deduped)
+        setError(false)
       } catch {
-        if (cancelled) return
-        try {
-          const deduped = await fetchDirect(controller.signal)
-          if (cancelled) return
-          writeCache(CACHE_KEY, deduped)
-          setChannels(deduped)
-        } catch {
-          if (!cancelled) setError(true)
-        }
+        if (!cancelled) setError(true)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -94,5 +96,17 @@ export function useIPTV() {
     }
   }, [])
 
-  return { channels, loading, error }
+  /** Force a fresh network load (used by pull-to-refresh). */
+  const refresh = useCallback(async () => {
+    try {
+      const deduped = await loadFromNetwork()
+      setChannels(deduped)
+      setError(false)
+      setLoading(false)
+    } catch {
+      // keep existing channels
+    }
+  }, [])
+
+  return { channels, loading, error, refresh }
 }
