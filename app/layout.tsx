@@ -34,7 +34,14 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: 'Perry Hub',
-    statusBarStyle: 'black-translucent',
+    // Opaque black status bar (NOT 'black-translucent'). On iOS Home Screen web
+    // apps, 'black-translucent' with viewport-fit=cover makes the web view one
+    // status-bar height shorter than the screen and leaves an unreachable dead
+    // band below the bottom tab bar (WebKit bugs 301994 / 313800). With an
+    // opaque bar the status bar is drawn by the system in matching black and
+    // the page fills the rest of the screen edge-to-edge, including the home
+    // indicator area.
+    statusBarStyle: 'black',
   },
   icons: {
     icon: [
