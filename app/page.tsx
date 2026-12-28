@@ -38,7 +38,7 @@ export default function Home() {
   const {
     user, settings, saveSettings, status,
     authMode, perryId,
-    register, login, continueAsGuest, logout,
+    register, login, continueAsGuest, logout, deleteAccount,
     toggleBookmark, isBookmarked, addRecent,
   } = useFirebase()
   const { repos, loading, refresh } = useRepos()
@@ -269,6 +269,15 @@ export default function Home() {
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
 
+  const handleDeleteAccount = useCallback(
+    async (password: string) => {
+      const result = await deleteAccount(password)
+      if (result.ok) setSettingsOpen(false)
+      return result
+    },
+    [deleteAccount],
+  )
+
   const openExternal = useCallback((url: string) => {
     if (isPublicHttpUrl(url) && url !== 'about:blank') {
       window.open(url, '_blank', 'noopener,noreferrer')
@@ -459,6 +468,7 @@ export default function Home() {
           perryId={perryId}
           authMode={authMode}
           onLogout={logout}
+          onDeleteAccount={handleDeleteAccount}
           onCacheCleared={refresh}
         />
 

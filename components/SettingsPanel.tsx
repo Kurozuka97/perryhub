@@ -6,6 +6,7 @@ import { clearAppCache } from '@/lib/idb-cache'
 import Toggle from './Toggle'
 import Picker from './Picker'
 import { useDialog } from '@/hooks/useDialog'
+import type { AuthResult } from '@/hooks/useFirebase'
 
 interface Props {
   open: boolean
@@ -18,6 +19,8 @@ interface Props {
   perryId: string | null
   authMode: 'loading' | 'auth' | 'guest' | 'user'
   onLogout: () => void
+  /** Permanently deletes the signed-in Perry Hub ID and its cloud data. */
+  onDeleteAccount: (password: string) => Promise<AuthResult>
   /** Called after the cache is wiped so the app can refetch fresh data. */
   onCacheCleared?: () => void | Promise<unknown>
 }
@@ -170,6 +173,7 @@ export default function SettingsPanel({
   perryId,
   authMode,
   onLogout,
+  onDeleteAccount,
   onCacheCleared,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -178,8 +182,28 @@ export default function SettingsPanel({
   const [cacheState, setCacheState] = useState<'idle' | 'clearing' | 'done'>('idle')
   const clearTimer = useRef<number | null>(null)
 
+  // Delete-account confirmation dialog.
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const deleteDialogRef = useRef<HTMLDivElement>(null)
+
+  const closeDeleteDialog = useCallback(() => {
+    setDeleteOpen(false)
+    setDeletePassword('')
+    setDeleteError('')
+  }, [])
+  useDialog(deleteOpen, closeDeleteDialog, deleteDialogRef)
+
   useEffect(() => {
     if (open) setCacheState('idle')
+    else {
+      setDeleteOpen(false)
+      setDeletePassword('')
+      setDeleteError('')
+      setDeleting(false)
+    }
   }, [open])
 
   useEffect(() => {
@@ -223,7 +247,43 @@ export default function SettingsPanel({
     onClose()
   }
 
+  const openDeleteDialog = () => {
+    setDeletePassword('')
+    setDeleteError('')
+    setDeleteOpen(true)
+  }
+
+  const handleCloseDelete = () => {
+    if (deleting) return
+    closeDeleteDialog()
+  }
+
+  const handleConfirmDelete = async () => {
+    if (deleting) return
+    if (!deletePassword) {
+      setDeleteError('Enter your password to confirm')
+      return
+    }
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      const result = await onDeleteAccount(deletePassword)
+      if (result.ok) {
+        setDeleting(false)
+        setDeleteOpen(false)
+        setDeletePassword('')
+        onClose()
+        return
+      }
+      setDeleteError(result.error)
+    } catch {
+      setDeleteError('Something went wrong — try again')
+    }
+    setDeleting(false)
+  }
+
   return (
+    <>
     <AnimatePresence>
       {open && (
         <motion.div
@@ -524,14 +584,14 @@ export default function SettingsPanel({
                   type="button"
                   onClick={handleSignOut}
                   className="press-sm flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px]"
-                  style={{ color: isUser ? '#f87171' : 'var(--accent)' }}
+                  style={{ color: isUser ? 'rgba(255,255,255,0.9)' : 'var(--accent)' }}
                 >
                   <span
                     aria-hidden="true"
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border"
                     style={{
-                      borderColor: isUser ? 'rgba(248,113,113,0.25)' : 'rgb(var(--accent-rgb) / 0.25)',
-                      background: isUser ? 'rgba(248,113,113,0.1)' : 'rgb(var(--accent-rgb) / 0.1)',
+                      borderColor: isUser ? 'rgba(255,255,255,0.08)' : 'rgb(var(--accent-rgb) / 0.25)',
+                      background: isUser ? 'rgba(255,255,255,0.04)' : 'rgb(var(--accent-rgb) / 0.1)',
                     }}
                   >
                     {icons.logout}
@@ -547,6 +607,28 @@ export default function SettingsPanel({
                     </span>
                   </span>
                 </button>
+                {isUser && (
+                  <button
+                    type="button"
+                    onClick={openDeleteDialog}
+                    className="press-sm flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left text-[#fca5a5] outline-offset-[-2px]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-[#f87171]/25 bg-[#f87171]/10"
+                    >
+                      {icons.trash}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-medium leading-snug text-[#f87171]">
+                        Delete account
+                      </span>
+                      <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                        Permanently remove your Perry Hub ID and cloud data.
+                      </span>
+                    </span>
+                  </button>
+                )}
               </Group>
 
               <p
@@ -560,5 +642,127 @@ export default function SettingsPanel({
         </motion.div>
       )}
     </AnimatePresence>
+
+    {/* Delete-account confirmation — sits above Settings */}
+    <AnimatePresence>
+      {deleteOpen && (
+        <motion.div
+          key="delete-account"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-[220] flex items-end justify-center p-4 sm:items-center"
+          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        >
+          <div
+            onClick={handleCloseDelete}
+            aria-hidden="true"
+            className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+          />
+          <motion.div
+            ref={deleteDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            aria-describedby="delete-account-desc"
+            tabIndex={-1}
+            initial={{ opacity: 0, y: 26, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.98 }}
+            transition={{ type: 'spring', damping: 32, stiffness: 380 }}
+            className="card relative z-10 w-full max-w-sm rounded-[24px] p-5 shadow-[0_28px_80px_rgba(0,0,0,0.7)] outline-none"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[#f87171]/25 bg-[#f87171]/10 text-[#f87171]"
+            >
+              {icons.trash}
+            </span>
+            <h2
+              id="delete-account-title"
+              className="mt-3.5 text-[21px] leading-tight text-white"
+              style={{ fontFamily: display, letterSpacing: '0.03em' }}
+            >
+              DELETE ACCOUNT?
+            </h2>
+            <p id="delete-account-desc" className="mt-2 text-[13px] leading-relaxed text-white/55">
+              This permanently deletes{' '}
+              <span className="font-semibold text-white/85">{perryId}</span> and removes your
+              bookmarks, recents and settings from the cloud. This can&apos;t be undone.
+            </p>
+
+            <form
+              className="mt-4 flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleConfirmDelete()
+              }}
+            >
+              <div>
+                <label
+                  htmlFor="delete-account-password"
+                  className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.16em] text-white/45"
+                  style={{ fontFamily: mono }}
+                >
+                  Confirm with your password
+                </label>
+                <input
+                  id="delete-account-password"
+                  type="password"
+                  value={deletePassword}
+                  onChange={(e) => {
+                    setDeletePassword(e.target.value)
+                    if (deleteError) setDeleteError('')
+                  }}
+                  placeholder="Your password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="current-password"
+                  enterKeyHint="done"
+                  disabled={deleting}
+                  aria-invalid={!!deleteError}
+                  className="min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 text-[16px] text-white/95 outline-none placeholder:text-white/25 transition-colors focus:border-accent/60 disabled:opacity-60"
+                />
+              </div>
+
+              {deleteError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-[#f87171]/25 bg-[#f87171]/10 px-3 py-2 text-[12.5px] font-medium leading-snug text-[#fecaca]"
+                >
+                  {deleteError}
+                </p>
+              )}
+
+              <div className="mt-1 flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleCloseDelete}
+                  disabled={deleting}
+                  className="press-sm flex min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-white/[0.09] bg-white/[0.04] px-4 text-[13.5px] font-semibold text-white/85 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleting}
+                  className="press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#ef4444] px-4 text-[13.5px] font-semibold text-white disabled:opacity-60"
+                >
+                  {deleting && (
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                    />
+                  )}
+                  {deleting ? 'Deleting…' : 'Delete forever'}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+    </>
   )
 }

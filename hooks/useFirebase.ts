@@ -8,6 +8,8 @@ import {
   signInWithEmailAndPassword,
   signOut,
   deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
 } from 'firebase/auth'
 import { doc, setDoc, onSnapshot, getDoc } from 'firebase/firestore'
 import { auth, db, APP_ID } from '@/lib/firebase'
@@ -244,6 +246,10 @@ export function useFirebase() {
     settingsRef.current = settings
   }, [settings])
 
+  // True while an account deletion is in flight: stops the live settings
+  // listener from recreating the freshly deleted cloud doc with defaults.
+  const deletingAccountRef = useRef(false)
+
   const identityRef = useRef<{ mode: AuthMode; uid: string; perryId: string | null }>({
     mode: 'loading',
     uid: '',
@@ -316,6 +322,7 @@ export function useFirebase() {
   useEffect(() => {
     const path = settingsDocPath(authMode, user?.uid || '', perryId)
     if (!path) return
+    deletingAccountRef.current = false
 
     const cacheKey = SETTINGS_CACHE_PREFIX + (perryId || user!.uid)
     const cached = safeStorage.getJSON<Partial<UserSettings>>(cacheKey)
@@ -327,6 +334,7 @@ export function useFirebase() {
     const unsubscribe = onSnapshot(
       ref,
       (snap) => {
+        if (deletingAccountRef.current) return
         if (snap.exists()) {
           const merged = { ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) }
           setSettings(merged)
@@ -335,7 +343,9 @@ export function useFirebase() {
           setDoc(ref, DEFAULT_SETTINGS, { merge: true }).catch(() => {})
         }
       },
-      () => setStatus('error'),
+      () => {
+        if (!deletingAccountRef.current) setStatus('error')
+      },
     )
 
     return () => unsubscribe()
@@ -530,6 +540,93 @@ export function useFirebase() {
     }
   }, [])
 
+  // Delete account — self-service removal of the signed-in Perry ID.
+  // Requires the current password (Firebase treats deletion as sensitive),
+  // removes the cloud settings doc first so nothing is orphaned, then
+  // deletes the Firebase Auth user and clears local caches.
+  const deleteAccount = useCallback(async (password: string): Promise<AuthResult> => {
+    const current = auth.currentUser
+    const { mode, perryId: id } = identityRef.current
+    if (!current || mode !== 'user' || !id) {
+      return { ok: false, error: 'Not signed in' }
+    }
+    if (!password) {
+      return { ok: false, error: 'Enter your password to confirm' }
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { ok: false, error: "You're offline — check your connection and try again" }
+    }
+
+    try {
+      const credential = EmailAuthProvider.credential(current.email || toAuthEmail(id), password)
+      await reauthenticateWithCredential(current, credential)
+    } catch (error) {
+      const code = errorCode(error)
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/invalid-login-credentials'
+      ) {
+        return { ok: false, error: 'Wrong password' }
+      }
+      console.error('[auth] delete re-auth failed:', code)
+      return { ok: false, error: authErrorMessage(code) }
+    }
+
+    // Remove the cloud settings document while still authenticated, using the
+    // Firestore REST API. The SDK's deleteDoc resolves as soon as the write
+    // hits the local offline cache, so it can lose the race against
+    // deleteUser below (the queued write is then rejected as unauthenticated
+    // and the data is orphaned). A REST DELETE confirms the server committed
+    // it before the auth account disappears. The deleting flag stops the live
+    // onSnapshot listener from recreating the doc with defaults when it sees
+    // the document vanish.
+    deletingAccountRef.current = true
+    try {
+      const token = await current.getIdToken(true)
+      const projectId = auth.app.options.projectId
+      if (!projectId) throw new Error('Missing Firebase project id')
+      const url =
+        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents` +
+        `/artifacts/${APP_ID}/perryusers/${encodeURIComponent(id)}/settings/profile`
+      const res = await fetch(url, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      // 404 means the document was already gone — nothing left to remove.
+      if (!res.ok && res.status !== 404) {
+        deletingAccountRef.current = false
+        console.error('[auth] settings delete failed:', res.status)
+        return { ok: false, error: 'Could not delete your data — try logging out and back in' }
+      }
+    } catch {
+      deletingAccountRef.current = false
+      return { ok: false, error: 'Could not reach the cloud — check your connection and try again' }
+    }
+
+    try {
+      await deleteUser(current)
+    } catch (error) {
+      deletingAccountRef.current = false
+      const code = errorCode(error)
+      if (code === 'auth/requires-recent-login') {
+        return { ok: false, error: 'Please log in again, then delete your account' }
+      }
+      console.error('[auth] delete account failed:', code)
+      return { ok: false, error: authErrorMessage(code) }
+    }
+
+    safeStorage.removeItem(MODE_KEY)
+    safeStorage.removeItem(SETTINGS_CACHE_PREFIX + id)
+    setPerryId(null)
+    setSettings(DEFAULT_SETTINGS)
+    setAuthMode('auth')
+    setStatus('connecting')
+    // deletingAccountRef stays true until the next identity loads, so a late
+    // snapshot from the closing listener cannot recreate the deleted doc.
+    return { ok: true }
+  }, [])
+
   // Toggle bookmark
   const toggleBookmark = useCallback(
     async (source: Source) => {
@@ -590,6 +687,7 @@ export function useFirebase() {
     login,
     continueAsGuest,
     logout,
+    deleteAccount,
     toggleBookmark,
     isBookmarked,
     addRecent,
