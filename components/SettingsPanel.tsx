@@ -6,8 +6,28 @@ import { clearAppCache } from '@/lib/idb-cache'
 import { exportSettingsText, mergeGuestSettings, parseSettingsFile } from '@/lib/settings-io'
 import { clearRecentSearches, loadRecentSearches } from '@/lib/search-history'
 import { isIosDevice, isStandaloneMode } from '@/lib/pwa'
+import {
+  ArrowRight,
+  Check,
+  ChevronRight,
+  Download,
+  Grid2x2Plus,
+  History,
+  KeyRound,
+  Languages,
+  LoaderCircle,
+  LogOut,
+  Palette,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  Upload,
+  UserRound,
+  X,
+} from 'lucide-react'
 import Toggle from './Toggle'
 import Picker from './Picker'
+import Icon from './Icon'
 import { useDialog } from '@/hooks/useDialog'
 import type { AuthResult } from '@/hooks/useFirebase'
 
@@ -35,132 +55,20 @@ interface Props {
 const mono = 'var(--font-mono), monospace'
 const display = 'var(--font-display), sans-serif'
 
-function Icon({ children, size = 17 }: { children: ReactNode; size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  )
-}
-
 const icons = {
-  palette: (
-    <Icon>
-      <circle cx="12" cy="12" r="9.5" />
-      <circle cx="8.5" cy="10" r="1.1" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="7.6" r="1.1" fill="currentColor" stroke="none" />
-      <circle cx="15.5" cy="10" r="1.1" fill="currentColor" stroke="none" />
-      <path d="M12 21.5c-1.4 0-2-1-2-2 0-1.3 1.2-1.6 1.2-2.8 0-1.1-.9-1.9-2-1.9" />
-    </Icon>
-  ),
-  moon: (
-    <Icon>
-      <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z" />
-    </Icon>
-  ),
-  shield: (
-    <Icon>
-      <path d="M12 3l7.5 3v5.4c0 4.6-3.1 8.2-7.5 9.6-4.4-1.4-7.5-5-7.5-9.6V6z" />
-    </Icon>
-  ),
-  language: (
-    <Icon>
-      <circle cx="12" cy="12" r="9.5" />
-      <path d="M2.5 12h19" />
-      <path d="M12 2.5c2.6 2.6 3.9 5.9 3.9 9.5s-1.3 6.9-3.9 9.5c-2.6-2.6-3.9-5.9-3.9-9.5S9.4 5.1 12 2.5Z" />
-    </Icon>
-  ),
-  play: (
-    <Icon>
-      <circle cx="12" cy="12" r="9.5" />
-      <path d="M10 8.4l5.7 3.6-5.7 3.6z" fill="currentColor" stroke="none" />
-    </Icon>
-  ),
-  globe: (
-    <Icon>
-      <circle cx="12" cy="12" r="9.5" />
-      <path d="M3 12h18" />
-      <path d="M12 2.5c2.4 2.7 3.6 5.9 3.6 9.5s-1.2 6.8-3.6 9.5c-2.4-2.7-3.6-5.9-3.6-9.5S9.6 5.2 12 2.5Z" />
-    </Icon>
-  ),
-  trash: (
-    <Icon>
-      <path d="M4 7h16" />
-      <path d="M9.5 7V4.5h5V7" />
-      <path d="M6 7l1 13h10l1-13" />
-      <path d="M10 11v5.5M14 11v5.5" />
-    </Icon>
-  ),
-  logout: (
-    <Icon>
-      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
-      <path d="M15 8l4 4-4 4" />
-      <path d="M19 12H9" />
-    </Icon>
-  ),
-  history: (
-    <Icon>
-      <path d="M3.2 12a8.8 8.8 0 1 0 2.6-6.3" />
-      <path d="M3 4.8v4.4h4.4" />
-      <path d="M12 7.6V12l3 1.9" />
-    </Icon>
-  ),
-  key: (
-    <Icon>
-      <circle cx="8" cy="15" r="4.2" />
-      <path d="M11 12l8.5-8.5" />
-      <path d="M16 7l3 3" />
-      <path d="M13.5 9.5l2.5 2.5" />
-    </Icon>
-  ),
-  download: (
-    <Icon>
-      <path d="M12 3v12" />
-      <path d="m7 10.5 5 5 5-5" />
-      <path d="M4.5 20h15" />
-    </Icon>
-  ),
-  upload: (
-    <Icon>
-      <path d="M12 16V4" />
-      <path d="m7 8.5 5-5 5 5" />
-      <path d="M4.5 20h15" />
-    </Icon>
-  ),
-  phone: (
-    <Icon>
-      <rect x="7" y="2.5" width="10" height="19" rx="2.4" />
-      <path d="M11 18.5h2" />
-    </Icon>
-  ),
-  chevron: (
-    <Icon size={15}>
-      <polyline points="9 6 15 12 9 18" />
-    </Icon>
-  ),
-  check: (
-    <Icon size={13}>
-      <polyline points="4.5 12.5 9.5 17.5 19.5 6.5" />
-    </Icon>
-  ),
-  sites: (
-    <Icon>
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
-      <path d="M17 13.5v7M13.5 17h7" />
-    </Icon>
-  ),
+  palette: <Icon icon={Palette} />,
+  shield: <Icon icon={ShieldCheck} />,
+  language: <Icon icon={Languages} />,
+  trash: <Icon icon={Trash2} />,
+  logout: <Icon icon={LogOut} />,
+  history: <Icon icon={History} />,
+  key: <Icon icon={KeyRound} />,
+  download: <Icon icon={Download} />,
+  upload: <Icon icon={Upload} />,
+  phone: <Icon icon={Smartphone} />,
+  chevron: <Icon icon={ChevronRight} size="sm" />,
+  check: <Icon icon={Check} size="xs" />,
+  sites: <Icon icon={Grid2x2Plus} />,
 }
 
 function SectionLabel({ children }: { children: ReactNode }) {
@@ -593,9 +501,7 @@ export default function SettingsPanel({
                 aria-label="Close settings"
                 className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/70 hover:text-white"
               >
-                <Icon size={14}>
-                  <path d="M5 5l14 14M19 5L5 19" />
-                </Icon>
+                <Icon icon={X} size="sm" />
               </button>
             </div>
 
@@ -622,12 +528,7 @@ export default function SettingsPanel({
                       borderColor: isUser ? 'rgb(var(--accent-rgb) / 0.35)' : 'rgba(255,255,255,0.1)',
                     }}
                   >
-                    {isUser ? perryId!.charAt(0).toUpperCase() : (
-                      <Icon size={24}>
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                      </Icon>
-                    )}
+                    {isUser ? perryId!.charAt(0).toUpperCase() : <Icon icon={UserRound} size="xl" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[18px] font-semibold leading-tight text-white/95">
@@ -662,10 +563,7 @@ export default function SettingsPanel({
                     className="press relative mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink"
                   >
                     Sign in or create ID
-                    <Icon size={15}>
-                      <path d="M5 12h14" />
-                      <path d="m13 6 6 6-6 6" />
-                    </Icon>
+                    <Icon icon={ArrowRight} size="sm" />
                   </button>
                 )}
               </div>
@@ -824,9 +722,7 @@ export default function SettingsPanel({
                   >
                     {cacheState === 'clearing' ? (
                       <>
-                        <svg className="animate-spin-slow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-                          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                        </svg>
+                        <Icon icon={LoaderCircle} size="xs" className="animate-spin-slow" />
                         Clearing
                       </>
                     ) : cacheState === 'done' ? (

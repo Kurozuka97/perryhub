@@ -2,11 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  MIN_ICON_DIMENSION,
+  SITE_ICON_SIZES,
   getFaviconUrls,
   getIconCandidates,
   getPkgIconUrls,
   hostnameOf,
+  isFaviconUrl,
+  isLowResolutionIcon,
+  monogramFor,
+  monogramPaletteFor,
   normalizeIconUrl,
+  siteIconRadius,
 } from '../lib/site-icon.ts'
 
 test('getPkgIconUrls derives Keiyoushi / tach-extension / anime CDN paths', () => {
@@ -77,4 +84,61 @@ test('getIconCandidates orders explicit iconUrl, package icons, then favicons', 
     'https://www.google.com/s2/favicons?domain=example.com&sz=128',
     'https://icons.duckduckgo.com/ip3/example.com.ico',
   ])
+})
+
+test('size ladder and radius clamp keep tile geometry consistent', () => {
+  assert.deepEqual(SITE_ICON_SIZES, { chip: 20, row: 42, card: 44, hero: 64 })
+  assert.equal(siteIconRadius(20), 8)
+  assert.equal(siteIconRadius(42), 11)
+  assert.equal(siteIconRadius(44), 12)
+  assert.equal(siteIconRadius(64), 16)
+  assert.equal(siteIconRadius(200), 16)
+  assert.equal(siteIconRadius(0), 8)
+  assert.equal(siteIconRadius(Number.NaN), 8)
+})
+
+test('isLowResolutionIcon rejects tiny favicons but not unknown sizes', () => {
+  assert.equal(MIN_ICON_DIMENSION, 32)
+  assert.equal(isLowResolutionIcon(16), true)
+  assert.equal(isLowResolutionIcon(31), true)
+  assert.equal(isLowResolutionIcon(32), false)
+  assert.equal(isLowResolutionIcon(128), false)
+  assert.equal(isLowResolutionIcon(0), false)
+  assert.equal(isLowResolutionIcon(Number.NaN), false)
+})
+
+test('isFaviconUrl detects Google S2 and DuckDuckGo favicon candidates only', () => {
+  assert.equal(isFaviconUrl('https://www.google.com/s2/favicons?domain=mangadex.org&sz=128'), true)
+  assert.equal(isFaviconUrl('https://google.com/s2/favicons?domain=example.com'), true)
+  assert.equal(isFaviconUrl('https://icons.duckduckgo.com/ip3/example.com.ico'), true)
+  assert.equal(isFaviconUrl('https://cdn.example.com/icon.png'), false)
+  assert.equal(isFaviconUrl('https://raw.githubusercontent.com/keiyoushi/extensions-source@main/icon.png'), false)
+  assert.equal(isFaviconUrl(undefined), false)
+  assert.equal(isFaviconUrl('not a url'), false)
+})
+
+test('monogramFor produces two-letter initials for single and multi-word names', () => {
+  assert.equal(monogramFor('My Manga Reader'), 'MM')
+  assert.equal(monogramFor('mangadex.org'), 'MO')
+  assert.equal(monogramFor('MangaDex'), 'MA')
+  assert.equal(monogramFor('  a  '), 'A')
+  assert.equal(monogramFor('漫画'), '漫画')
+  assert.equal(monogramFor(''), '?')
+  assert.equal(monogramFor('!!!'), '?')
+})
+
+test('monogramPaletteFor is deterministic, case-insensitive and uses a 14% fill', () => {
+  const a = monogramPaletteFor('mangadex.org')
+  const b = monogramPaletteFor('  MangaDex.org  ')
+  assert.deepEqual(a, b)
+  assert.match(a.foreground, /^#[0-9a-f]{6}$/)
+  assert.equal(a.background, `${a.foreground}24`)
+
+  // Different hosts spread across the palette instead of collapsing to one colour.
+  const colors = new Set(
+    ['a.com', 'b.com', 'c.com', 'd.com', 'e.com', 'f.com', 'g.com', 'h.com'].map(
+      (host) => monogramPaletteFor(host).foreground,
+    ),
+  )
+  assert.ok(colors.size > 1)
 })

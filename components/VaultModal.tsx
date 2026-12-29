@@ -11,8 +11,12 @@ import {
   VAULT_TABS,
   TAB_META,
 } from '@/lib/types'
+import { Bookmark, Grid2x2Plus, LayoutGrid, List, Plus, RefreshCw, Search, X, type LucideIcon } from 'lucide-react'
 import SourceCard from './SourceCard'
 import PullIndicator from './PullIndicator'
+import Icon from './Icon'
+import TabGlyph from './TabGlyph'
+import { GridCardSkeleton, ListRowSkeleton } from './Skeleton'
 import { useDialog } from '@/hooks/useDialog'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { getValidSourceUrl } from '@/lib/source-utils'
@@ -32,7 +36,7 @@ const IPTVTab = dynamic(() => import('./IPTVTab'), {
   loading: () => (
     <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-6 pt-3 md:px-8" aria-hidden="true">
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="h-[68px] animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.03]" />
+        <ListRowSkeleton key={i} />
       ))}
     </div>
   ),
@@ -384,9 +388,7 @@ export default function VaultModal({
                 aria-label="Close the Vault"
                 className="press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/70 hover:text-white"
               >
-                <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                  <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
+                <Icon icon={X} size="sm" />
               </button>
             </div>
 
@@ -415,11 +417,9 @@ export default function VaultModal({
                       }`}
                       style={{ fontFamily: mono }}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ background: active ? 'var(--accent-ink)' : meta.color, opacity: active ? 0.7 : 1 }}
-                      />
+                      <span aria-hidden="true" style={{ color: active ? undefined : meta.color, opacity: active ? 0.9 : 1 }}>
+                        <TabGlyph tab={tab} size={14} filled={active} />
+                      </span>
                       {meta.label}
                       {counts[tab] !== undefined && (
                         <span className="opacity-60">{counts[tab]}</span>
@@ -442,10 +442,7 @@ export default function VaultModal({
                 <div className="shrink-0 px-4 pb-2 md:px-8">
                   <div className="flex items-center gap-2">
                     <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-white/40">
-                        <circle cx="11" cy="11" r="7.5" />
-                        <path d="m21 21-4.35-4.35" />
-                      </svg>
+                      <Icon icon={Search} size="sm" className="text-white/40" />
                       <label htmlFor="vault-search" className="sr-only">Search archives</label>
                       <input
                         id="vault-search"
@@ -468,9 +465,7 @@ export default function VaultModal({
                           aria-label="Clear search"
                           className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
                         >
-                          <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                            <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                          </svg>
+                          <Icon icon={X} size="sm" />
                         </button>
                       )}
                     </div>
@@ -489,12 +484,7 @@ export default function VaultModal({
                           view === 'grid' ? 'bg-accent/15 text-accent' : 'text-white/45'
                         }`}
                       >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="3" y="3" width="7.5" height="7.5" rx="1.5" />
-                          <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" />
-                          <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" />
-                          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" />
-                        </svg>
+                        <Icon icon={LayoutGrid} size="md" />
                       </button>
                       <button
                         type="button"
@@ -505,14 +495,7 @@ export default function VaultModal({
                           view === 'list' ? 'bg-accent/15 text-accent' : 'text-white/45'
                         }`}
                       >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                          <line x1="8" y1="6" x2="21" y2="6" />
-                          <line x1="8" y1="12" x2="21" y2="12" />
-                          <line x1="8" y1="18" x2="21" y2="18" />
-                          <circle cx="3.5" cy="6" r="1" fill="currentColor" stroke="none" />
-                          <circle cx="3.5" cy="12" r="1" fill="currentColor" stroke="none" />
-                          <circle cx="3.5" cy="18" r="1" fill="currentColor" stroke="none" />
-                        </svg>
+                        <Icon icon={List} size="md" />
                       </button>
                     </div>
                   </div>
@@ -531,9 +514,7 @@ export default function VaultModal({
                             className="press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-accent px-3.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-accent-ink disabled:opacity-50"
                             style={{ fontFamily: mono }}
                           >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-                              <path d="M12 5v14M5 12h14" />
-                            </svg>
+                            <Icon icon={Plus} size="sm" />
                             {sitesFull ? 'My Sites full' : 'Add site'}
                           </button>
                           <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-white/[0.08]" />
@@ -555,22 +536,7 @@ export default function VaultModal({
                             className="press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-accent/25 bg-accent/[0.08] px-3.5 text-[10.5px] uppercase tracking-[0.08em] text-accent disabled:opacity-60"
                             style={{ fontFamily: mono }}
                           >
-                            <svg
-                              width="11"
-                              height="11"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.4"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              aria-hidden="true"
-                              className={retesting ? 'animate-spin-slow' : undefined}
-                            >
-                              <path d="M23 4v6h-6" />
-                              <path d="M1 20v-6h6" />
-                              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                            </svg>
+                            <Icon icon={RefreshCw} size="xs" className={retesting ? 'animate-spin-slow' : undefined} />
                             {retesting ? 'Re-testing…' : 'Re-test health'}
                           </button>
                         </>
@@ -607,6 +573,7 @@ export default function VaultModal({
                   {isSearching ? (
                     crossTabTotal === 0 ? (
                       <EmptyState
+                        icon={Search}
                         title="No results"
                         hint={`Nothing matched “${search}”. Try another spelling or clear the search.`}
                       />
@@ -651,24 +618,21 @@ export default function VaultModal({
                       <VaultSectionHeader color={activeColor} title={sectionTitle} count={0} />
                       <div className={view === 'grid' ? GRID_CLASS : 'flex flex-col gap-2'} aria-hidden="true">
                         {Array.from({ length: view === 'grid' ? 9 : 7 }).map((_, i) => (
-                          <div
-                            key={i}
-                            className={`animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.03] ${
-                              view === 'grid' ? 'h-[156px]' : 'h-[68px]'
-                            }`}
-                          />
+                          view === 'grid' ? <GridCardSkeleton key={i} /> : <ListRowSkeleton key={i} />
                         ))}
                       </div>
                     </>
                   ) : filtered.length === 0 ? (
                     showsBookmarksTab ? (
                       <EmptyState
+                        icon={Bookmark}
                         title="No bookmarks yet"
                         hint="Open any source and tap Save to pin it here."
                       />
                     ) : showsMysitesTab ? (
                       customSites.length === 0 ? (
                         <EmptyState
+                          icon={Grid2x2Plus}
                           title="No saved sites yet"
                           hint="Add any website you use — manga readers, anime streams, novels — and open it here, embedded or in a new tab. Your sites sync with your account and backups."
                           action={
@@ -678,21 +642,21 @@ export default function VaultModal({
                               disabled={sitesFull}
                               className="press mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-5 text-[12.5px] font-semibold text-accent-ink disabled:opacity-50"
                             >
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-                                <path d="M12 5v14M5 12h14" />
-                              </svg>
+                              <Icon icon={Plus} size="sm" />
                               Add your first site
                             </button>
                           }
                         />
                       ) : (
                         <EmptyState
+                          icon={Grid2x2Plus}
                           title="No sites to show"
                           hint="Your saved sites are marked 18+. Turn on “Show 18+ sources” in Settings to see them."
                         />
                       )
                     ) : (
                       <EmptyState
+                        icon={Search}
                         title="No results"
                         hint={
                           prefLang !== 'all'
@@ -754,14 +718,21 @@ export default function VaultModal({
   )
 }
 
-function EmptyState({ title, hint, action }: { title: string; hint: string; action?: React.ReactNode }) {
+function EmptyState({
+  title,
+  hint,
+  action,
+  icon: EmptyIcon = Search,
+}: {
+  title: string
+  hint: string
+  action?: React.ReactNode
+  icon?: LucideIcon
+}) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-white/30">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7.5" />
-          <path d="m21 21-4.35-4.35" />
-        </svg>
+        <Icon icon={EmptyIcon} size="lg" />
       </div>
       <p className="mt-4 text-sm font-medium text-white/75">{title}</p>
       <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">{hint}</p>

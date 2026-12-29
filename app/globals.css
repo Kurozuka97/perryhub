@@ -8,6 +8,8 @@
   --surface-2: #112022;
   --border: rgba(255, 255, 255, 0.07);
   --border-strong: rgba(255, 255, 255, 0.14);
+  /* Image tiles get a slightly stronger hairline so they stay defined on AMOLED. */
+  --tile-border: rgba(255, 255, 255, 0.09);
   /* --accent-rgb is space-separated so Tailwind's rgb(... / <alpha>) works. */
   --accent-rgb: 0 201 201;
   --accent: rgb(var(--accent-rgb));
@@ -46,6 +48,7 @@
   --surface: #0a0a0a;
   --surface-2: #121212;
   --border: rgba(255, 255, 255, 0.08);
+  --tile-border: rgba(255, 255, 255, 0.15);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

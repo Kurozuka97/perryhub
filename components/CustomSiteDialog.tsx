@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { CustomSite, TAB_META } from '@/lib/types'
+import { X } from 'lucide-react'
+import { CustomSite } from '@/lib/types'
 import {
   MAX_CUSTOM_SITE_EMOJI_UNITS,
   MAX_CUSTOM_SITE_NAME,
@@ -10,7 +11,9 @@ import {
   normalizeCustomSiteUrl,
   sanitizeSiteEmoji,
 } from '@/lib/custom-sites'
+import { SITE_ICON_SIZES } from '@/lib/site-icon'
 import { useDialog } from '@/hooks/useDialog'
+import Icon from './Icon'
 import Toggle from './Toggle'
 import SourceIcon from './SourceIcon'
 
@@ -25,7 +28,16 @@ interface Props {
 
 const mono = 'var(--font-mono), monospace'
 const display = 'var(--font-display), sans-serif'
-const SITE_COLOR = TAB_META.mysites.color
+
+const PREVIEW_MODES = [
+  { value: 'favicon', label: 'Favicon' },
+  { value: 'emoji', label: 'Emoji' },
+  { value: 'letter', label: 'Letter' },
+] as const
+type PreviewMode = (typeof PREVIEW_MODES)[number]['value']
+
+/** Quick-pick glyphs covering the common kinds of sites people save. */
+const EMOJI_PALETTE = ['🔖', '📚', '🎬', '📺', '🌐', '⭐', '🔥', '🎵', '📖', '📰', '🎮', '🛒']
 
 function DialogContent({ site, existing, onClose, onSave }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -34,13 +46,22 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
   const [name, setName] = useState(site?.name || '')
   const [url, setUrl] = useState(site?.url || '')
   const [emoji, setEmoji] = useState(site?.emoji || '')
+  const [previewMode, setPreviewMode] = useState<PreviewMode>(site?.emoji ? 'emoji' : 'favicon')
   const [nsfw, setNsfw] = useState(!!site?.nsfw)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
   const previewUrl = normalizeCustomSiteUrl(url) || undefined
   const previewEmoji = sanitizeSiteEmoji(emoji)
-  const previewName = name.trim() || previewUrl || 'Site'
+  const previewHost = (() => {
+    if (!previewUrl) return ''
+    try {
+      return new URL(previewUrl).hostname.replace(/^www\./i, '')
+    } catch {
+      return ''
+    }
+  })()
+  const previewName = name.trim() || previewHost || 'Site'
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -101,9 +122,7 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
           aria-label="Close"
           className="press absolute top-3 right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] border border-white/[0.08] text-white/70 hover:text-white"
         >
-          <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-            <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+          <Icon icon={X} size="sm" />
         </button>
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate>
@@ -112,11 +131,9 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
               <SourceIcon
                 name={previewName}
                 url={previewUrl}
-                emoji={previewEmoji}
-                size={56}
-                radius={16}
-                tint={`${SITE_COLOR}1f`}
-                fg={SITE_COLOR}
+                emoji={previewMode === 'emoji' ? previewEmoji || '🔖' : undefined}
+                preferMonogram={previewMode === 'letter'}
+                size={SITE_ICON_SIZES.hero}
               />
               <div className="min-w-0">
                 <p className="text-[9.5px] uppercase tracking-[0.2em] text-white/35" style={{ fontFamily: mono }}>
@@ -189,7 +206,10 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                   id="site-emoji"
                   type="text"
                   value={emoji}
-                  onChange={(e) => setEmoji(e.target.value)}
+                  onChange={(e) => {
+                    setEmoji(e.target.value)
+                    if (e.target.value.trim()) setPreviewMode('emoji')
+                  }}
                   placeholder="🔖"
                   maxLength={MAX_CUSTOM_SITE_EMOJI_UNITS}
                   autoCapitalize="none"
@@ -201,6 +221,62 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                 <p className="min-w-0 flex-1 text-[11px] leading-snug text-white/35">
                   Shown instead of the auto favicon. Leave empty to use the site&apos;s real icon.
                 </p>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Quick emoji picks">
+                {EMOJI_PALETTE.map((glyph) => {
+                  const active = previewEmoji === glyph
+                  return (
+                    <button
+                      key={glyph}
+                      type="button"
+                      onClick={() => {
+                        setEmoji(glyph)
+                        setPreviewMode('emoji')
+                      }}
+                      aria-label={`Use ${glyph} as the site icon`}
+                      aria-pressed={active}
+                      className={`press-sm flex h-11 w-11 items-center justify-center rounded-xl border text-[19px] leading-none transition-colors ${
+                        active
+                          ? 'border-accent/60 bg-accent/15'
+                          : 'border-white/[0.07] bg-white/[0.04] hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span aria-hidden="true">{glyph}</span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className="text-[10px] uppercase tracking-[0.16em] text-white/40"
+                  style={{ fontFamily: mono }}
+                >
+                  Preview
+                </span>
+                <div
+                  role="group"
+                  aria-label="Icon preview mode"
+                  className="flex gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] p-1"
+                >
+                  {PREVIEW_MODES.map((option) => {
+                    const active = previewMode === option.value
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setPreviewMode(option.value)}
+                        aria-pressed={active}
+                        className={`press-sm min-h-[44px] rounded-full px-3.5 text-[11.5px] font-medium transition-colors ${
+                          active ? 'bg-accent text-accent-ink' : 'text-white/55 hover:text-white'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
 

@@ -1,9 +1,12 @@
 'use client'
-import { Source, VaultTab, TAB_META } from '@/lib/types'
+import { Source, VaultTab } from '@/lib/types'
 import { useState, useEffect, useRef, useCallback, memo } from 'react'
 import { checkSourceHealth, recheckSourceHealth, SourceHealthStatus } from '@/lib/source-health'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
 import { domainOf, timeAgoShort } from '@/lib/format'
+import { SITE_ICON_SIZES } from '@/lib/site-icon'
+import { Bookmark, RefreshCw } from 'lucide-react'
+import Icon from './Icon'
 import SourceIcon from './SourceIcon'
 
 interface Props {
@@ -77,11 +80,7 @@ function HealthBadge({
           aria-label={`Recheck ${b.label} source`}
           className="-my-2 -mr-2 ml-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-transparent opacity-60 hover:opacity-100"
         >
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={b.text} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M23 4v6h-6" />
-            <path d="M1 20v-6h6" />
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-          </svg>
+          <Icon icon={RefreshCw} size="xs" style={{ color: b.text }} />
         </button>
       )}
     </div>
@@ -112,9 +111,13 @@ function BookmarkButton({
           borderColor: bookmarked ? 'rgb(var(--accent-rgb) / 0.6)' : 'rgba(255,255,255,0.12)',
         }}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill={bookmarked ? 'var(--accent)' : 'none'} stroke={bookmarked ? 'var(--accent)' : 'rgba(255,255,255,0.75)'} strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-        </svg>
+        <Icon
+          icon={Bookmark}
+          size="sm"
+          fill={bookmarked ? 'currentColor' : 'none'}
+          strokeWidth={2}
+          style={{ color: bookmarked ? 'var(--accent)' : 'rgba(255,255,255,0.75)' }}
+        />
       </span>
     </button>
   )
@@ -138,7 +141,6 @@ function SourceCard({
   const rootRef = useRef<HTMLDivElement>(null)
   const startedRef = useRef(false)
   const epochRef = useRef(healthEpoch)
-  const meta = tab ? TAB_META[tab] : null
   // Only catalogue sections probe health through the proxy; bookmarks and
   // user-added sites open directly anyway (no reachability badge needed).
   const probeHealth = tab === 'manga' || tab === 'anime' || tab === 'alternative'
@@ -207,10 +209,7 @@ function SourceCard({
             url={url === '#' ? undefined : url}
             emoji={source.emoji}
             name={name}
-            size={42}
-            radius={12}
-            tint={meta ? `${meta.color}1f` : undefined}
-            fg={meta?.color}
+            size={SITE_ICON_SIZES.row}
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13.5px] font-semibold leading-snug text-white/90">{name}</span>
@@ -257,10 +256,7 @@ function SourceCard({
             url={url === '#' ? undefined : url}
             emoji={source.emoji}
             name={name}
-            size={44}
-            radius={12}
-            tint={meta ? `${meta.color}1f` : undefined}
-            fg={meta?.color}
+            size={SITE_ICON_SIZES.card}
           />
           <span className="min-w-0 flex-1 pt-0.5">
             <span className="line-clamp-2 block text-[13.5px] font-semibold leading-snug text-white/90">{name}</span>

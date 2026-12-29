@@ -10,7 +10,10 @@ import {
   type SourceHealthStatus,
 } from '@/lib/source-health'
 import { domainOf, timeAgo } from '@/lib/format'
+import { SITE_ICON_SIZES } from '@/lib/site-icon'
+import { Bookmark, ExternalLink, Pencil, Play, Trash2, X } from 'lucide-react'
 import { useDialog } from '@/hooks/useDialog'
+import Icon from './Icon'
 import SourceIcon from './SourceIcon'
 
 export type DetailOrigin = Tab | 'bookmarks' | 'recents' | 'mysites'
@@ -42,32 +45,6 @@ const HEALTH: Record<SourceHealthStatus, { dot: string; text: string; label: str
 }
 
 const mono = 'var(--font-mono), monospace'
-
-function PlayIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M7 4.5v15l12-7.5-12-7.5Z" />
-    </svg>
-  )
-}
-
-function ExternalIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-      <polyline points="15 3 21 3 21 9" />
-      <line x1="10" y1="14" x2="21" y2="3" />
-    </svg>
-  )
-}
-
-function BookmarkIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-    </svg>
-  )
-}
 
 function SheetContent({
   source,
@@ -229,9 +206,7 @@ function SheetContent({
           aria-label="Close details"
           className="press absolute top-3 right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] border border-white/[0.08] text-white/70 hover:text-white"
         >
-          <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-            <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+          <Icon icon={X} size="sm" />
         </button>
 
         {/* Hero */}
@@ -243,10 +218,7 @@ function SheetContent({
               url={hasUrl ? url : undefined}
               emoji={source.emoji}
               name={name}
-              size={64}
-              radius={18}
-              tint={meta ? `${meta.color}26` : undefined}
-              fg={meta?.color}
+              size={SITE_ICON_SIZES.hero}
             />
             <div className="min-w-0 flex-1 pr-10 pt-0.5">
               <h2 className="text-[20px] font-semibold leading-tight text-white/95 break-words">{name}</h2>
@@ -375,7 +347,7 @@ function SheetContent({
                 disabled={!hasUrl}
                 className="press flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-[14px] font-semibold text-accent-ink disabled:opacity-40"
               >
-                <ExternalIcon /> Open in New Tab
+                <Icon icon={ExternalLink} size="sm" /> Open in New Tab
               </button>
               <div className="flex items-stretch gap-2.5">
                 <button
@@ -384,7 +356,7 @@ function SheetContent({
                   disabled={!hasUrl}
                   className="press card flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-medium text-white/80 disabled:opacity-40"
                 >
-                  <PlayIcon /> Open embedded
+                  <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} /> Open embedded
                 </button>
                 <button
                   type="button"
@@ -398,7 +370,7 @@ function SheetContent({
                       : 'border-white/[0.08] bg-white/[0.04] text-white/70'
                   }`}
                 >
-                  <BookmarkIcon filled={bookmarked} />
+                  <Icon icon={Bookmark} size="sm" fill={bookmarked ? 'currentColor' : 'none'} strokeWidth={2} />
                   <span>{bookmarked ? 'Saved' : 'Save'}</span>
                 </button>
               </div>
@@ -411,7 +383,7 @@ function SheetContent({
                 disabled={!hasUrl}
                 className="press flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-[14px] font-semibold text-accent-ink disabled:opacity-40"
               >
-                <PlayIcon /> Open embedded
+                <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} /> Open embedded
               </button>
               <div className="flex items-stretch gap-2.5">
                 <button
@@ -420,7 +392,7 @@ function SheetContent({
                   disabled={!hasUrl}
                   className="press card flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-medium text-white/80 disabled:opacity-40"
                 >
-                  <ExternalIcon /> Open in New Tab
+                  <Icon icon={ExternalLink} size="sm" /> Open in New Tab
                 </button>
                 <button
                   type="button"
@@ -434,7 +406,7 @@ function SheetContent({
                       : 'border-white/[0.08] bg-white/[0.04] text-white/70'
                   }`}
                 >
-                  <BookmarkIcon filled={bookmarked} />
+                  <Icon icon={Bookmark} size="sm" fill={bookmarked ? 'currentColor' : 'none'} strokeWidth={2} />
                   <span>{bookmarked ? 'Saved' : 'Save'}</span>
                 </button>
               </div>
@@ -451,10 +423,7 @@ function SheetContent({
                   }}
                   className="press card flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-medium text-white/80"
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M12 20h9" />
-                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                  </svg>
+                  <Icon icon={Pencil} size="sm" />
                   Edit site
                 </button>
               )}
@@ -469,11 +438,7 @@ function SheetContent({
                       : 'border-white/[0.08] bg-white/[0.04] text-white/65'
                   }`}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M4 7h16" />
-                    <path d="M9.5 7V4.5h5V7" />
-                    <path d="M6 7l1 13h10l1-13" />
-                  </svg>
+                  <Icon icon={Trash2} size="sm" />
                   {confirmRemove ? 'Tap again to remove' : 'Remove site'}
                 </button>
               )}

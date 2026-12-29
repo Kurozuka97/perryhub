@@ -1,7 +1,9 @@
 'use client'
 import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
+import { Bookmark, CircleAlert, Eye, EyeOff } from 'lucide-react'
 import type { AuthResult } from '@/hooks/useFirebase'
+import Icon from './Icon'
 
 interface Props {
   onGuest: () => void
@@ -27,16 +29,6 @@ function validateId(id: string): string | null {
     return 'Use 3–30 letters, numbers, dots, underscores or hyphens — no spaces or @'
   }
   return null
-}
-
-function EyeIcon({ off = false }: { off?: boolean }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="2.6" />
-      {off ? <path d="M3 3l18 18" /> : null}
-    </svg>
-  )
 }
 
 export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestData = false }: Props) {
@@ -174,9 +166,7 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
               role="status"
               className="mb-5 flex items-start gap-2.5 rounded-2xl border border-accent/25 bg-accent/[0.08] px-3.5 py-3"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" className="mt-0.5 shrink-0 text-accent">
-                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-              </svg>
+              <Icon icon={Bookmark} size="sm" className="mt-0.5 text-accent" />
               <p className="min-w-0 flex-1 text-[12px] leading-snug text-white/75">
                 Your guest bookmarks, recents and settings are saved on this device — sign in or create an ID to carry them over.
               </p>
@@ -306,7 +296,7 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
                     aria-pressed={showPassword}
                     className="press absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-white/45 hover:text-white"
                   >
-                    <EyeIcon off={showPassword} />
+                    <Icon icon={showPassword ? EyeOff : Eye} size="md" />
                   </button>
                 </div>
                 {mode === 'register' && (
@@ -321,11 +311,7 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
                   role="alert"
                   className="flex items-start gap-2.5 rounded-2xl border border-[#f87171]/25 bg-[#f87171]/10 px-3.5 py-3"
                 >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fca5a5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-0.5 shrink-0">
-                    <circle cx="12" cy="12" r="9.5" />
-                    <path d="M12 7.5v5.5" />
-                    <circle cx="12" cy="16.5" r="0.9" fill="#fca5a5" stroke="none" />
-                  </svg>
+                  <Icon icon={CircleAlert} size="md" className="mt-0.5 text-[#fca5a5]" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[12.5px] font-medium leading-snug text-[#fecaca]">{error}</p>
                     {errorSuggestsLogin && (

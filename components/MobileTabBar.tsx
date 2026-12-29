@@ -1,5 +1,8 @@
 'use client'
+import { motion, useReducedMotion } from 'framer-motion'
+import { House } from 'lucide-react'
 import { QUICK_ACCESS_TABS, TAB_META, VaultTab } from '@/lib/types'
+import Icon from './Icon'
 import TabGlyph from './TabGlyph'
 
 interface Props {
@@ -17,8 +20,16 @@ const mono = 'var(--font-mono), monospace'
  * way to the bottom edge: the home indicator / safe-area strip is part of the
  * dock, not empty space below the icons. Should iOS ever paint a system strip
  * under the web view, `--bg` matches it (black in AMOLED mode) seamlessly.
+ *
+ * Active state is an accent pill with a filled glyph; inactive tabs stay
+ * monochrome so the current location is obvious at a glance.
  */
 export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
+  const reduceMotion = useReducedMotion()
+  const pillTransition = reduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, damping: 30, stiffness: 420 }
+
   return (
     <nav
       aria-label="Primary"
@@ -39,31 +50,38 @@ export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
             type="button"
             onClick={onHome}
             aria-current="page"
-            className="press flex min-h-[54px] flex-1 flex-col items-center justify-center gap-1 rounded-[19px] bg-accent/[0.13] text-accent outline-offset-[-2px]"
-            style={{ boxShadow: 'inset 0 0 0 1px rgb(var(--accent-rgb) / 0.22)' }}
+            className="press relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-1 rounded-[19px] text-accent outline-offset-[-2px]"
           >
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 10.5L12 3l9 7.5" />
-              <path d="M5 9.5V21h14V9.5" />
-            </svg>
-            <span className="text-[9.5px] uppercase tracking-[0.14em]" style={{ fontFamily: mono }}>Home</span>
+            <motion.span
+              aria-hidden="true"
+              layoutId="dock-active-pill"
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={pillTransition}
+              className="absolute inset-0 rounded-[19px] bg-accent/[0.13]"
+              style={{ boxShadow: 'inset 0 0 0 1px rgb(var(--accent-rgb) / 0.22)' }}
+            />
+            <Icon icon={House} size="lg" fill="currentColor" className="relative" />
+            <span className="relative text-[10px] font-medium uppercase tracking-[0.14em]" style={{ fontFamily: mono }}>
+              Home
+            </span>
           </button>
 
           {QUICK_ACCESS_TABS.map((tab) => (
-            <button
+            <motion.button
               key={tab}
               type="button"
               onClick={() => onOpenVaultTab(tab)}
               aria-label={`Open ${TAB_META[tab].label}`}
-              className="press flex min-h-[54px] flex-1 flex-col items-center justify-center gap-1 rounded-[19px] outline-offset-[-2px] transition-colors active:bg-white/[0.07] active:text-white"
+              whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+              transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 28, stiffness: 420 }}
+              className="flex min-h-[54px] flex-1 flex-col items-center justify-center gap-1 rounded-[19px] text-white/55 outline-offset-[-2px] transition-colors hover:text-white/80 active:bg-white/[0.07] active:text-white"
             >
-              <span aria-hidden="true" style={{ color: TAB_META[tab].color }}>
-                <TabGlyph tab={tab} size={21} />
-              </span>
-              <span className="text-[9.5px] uppercase tracking-[0.14em] text-white/55" style={{ fontFamily: mono }}>
+              <TabGlyph tab={tab} size={21} />
+              <span className="text-[10px] uppercase tracking-[0.14em] text-white/45" style={{ fontFamily: mono }}>
                 {TAB_META[tab].shortLabel}
               </span>
-            </button>
+            </motion.button>
           ))}
         </div>
       </div>

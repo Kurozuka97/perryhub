@@ -1,8 +1,10 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { CircleAlert, X } from 'lucide-react'
 import { useDialog } from '@/hooks/useDialog'
 import { useHlsVideo } from '@/hooks/useHlsVideo'
+import Icon from './Icon'
 
 interface Props {
   url: string
@@ -73,7 +75,7 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
           className="press shrink-0 flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-full hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent bg-transparent cursor-pointer"
           style={{ fontFamily: mono, fontSize: 10, color: 'rgba(238,247,247,0.65)', border: '1px solid rgba(255,255,255,0.1)', textTransform: 'uppercase', letterSpacing: 1 }}
         >
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+          <Icon icon={X} size="xs" />
           Back
         </button>
       </div>
@@ -93,7 +95,7 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
             background: 'rgba(248,113,113,0.1)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f87171" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <Icon icon={CircleAlert} size="lg" className="text-[#f87171]" />
           </div>
           <p style={{ fontFamily: mono, fontSize: 11, color: '#f87171', textTransform: 'uppercase', letterSpacing: 2 }}>
             Stream Unavailable

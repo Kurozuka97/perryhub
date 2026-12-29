@@ -1,7 +1,9 @@
 'use client'
 import { useRef } from 'react'
+import { Maximize2, X } from 'lucide-react'
 import { Channel } from '@/lib/types'
 import { useHlsVideo } from '@/hooks/useHlsVideo'
+import Icon from './Icon'
 
 interface Props {
   channel: Channel
@@ -91,12 +93,7 @@ export default function MiniPlayer({ channel, onExpand, onClose }: Props) {
           aria-label="Expand player to full screen"
           className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-accent/30 bg-accent/10 text-accent"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polyline points="15 3 21 3 21 9" />
-            <polyline points="9 21 3 21 3 15" />
-            <line x1="21" y1="3" x2="14" y2="10" />
-            <line x1="3" y1="21" x2="10" y2="14" />
-          </svg>
+          <Icon icon={Maximize2} size="md" />
         </button>
         <button
           type="button"
@@ -104,9 +101,7 @@ export default function MiniPlayer({ channel, onExpand, onClose }: Props) {
           aria-label="Close mini player"
           className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/60 hover:text-white"
         >
-          <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-            <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+          <Icon icon={X} size="sm" />
         </button>
       </div>
     </div>

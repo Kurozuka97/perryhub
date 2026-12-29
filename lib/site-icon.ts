@@ -111,3 +111,85 @@ export function getIconCandidates(input: IconCandidateInput): string[] {
   for (const url of getFaviconUrls(host)) push(url)
   return out
 }
+
+/** Shared icon-tile size ladder (20 chip · 42 row · 44 card · 64 hero). */
+export const SITE_ICON_SIZES = {
+  chip: 20,
+  row: 42,
+  card: 44,
+  hero: 64,
+} as const
+
+/** Favicons smaller than this look blurry when upscaled, so fall through. */
+export const MIN_ICON_DIMENSION = 32
+
+/** True when an image is too small to render crisply as a tile icon. */
+export function isLowResolutionIcon(naturalWidth: number): boolean {
+  return Number.isFinite(naturalWidth) && naturalWidth > 0 && naturalWidth < MIN_ICON_DIMENSION
+}
+
+/** Tile corner radius: ~27% of the size, clamped to 8–16px. */
+export function siteIconRadius(size: number): number {
+  if (!Number.isFinite(size) || size <= 0) return 8
+  return Math.min(16, Math.max(8, Math.round(size * 0.27)))
+}
+
+/** True for the Google S2 / DuckDuckGo favicon candidates (contain, inset). */
+export function isFaviconUrl(url?: string | null): boolean {
+  if (!url) return false
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.toLowerCase()
+    if ((host === 'www.google.com' || host === 'google.com') && parsed.pathname.startsWith('/s2/favicons')) {
+      return true
+    }
+    return host === 'icons.duckduckgo.com'
+  } catch {
+    return false
+  }
+}
+
+const MONOGRAM_PALETTE = [
+  '#818cf8', // indigo
+  '#38bdf8', // sky
+  '#34d399', // emerald
+  '#fbbf24', // amber
+  '#fb7185', // rose
+  '#a78bfa', // violet
+  '#f472b6', // pink
+  '#2dd4bf', // teal
+  '#fb923c', // orange
+  '#a3e635', // lime
+] as const
+
+/** 14% alpha suffix appended to the monogram hex colour for the tile fill. */
+const MONOGRAM_BG_ALPHA = '24'
+
+function hashSeed(input: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+/** Deterministic monogram colours for a source (stable across sessions). */
+export function monogramPaletteFor(seed: string): { foreground: string; background: string } {
+  const key = (seed || '?').trim().toLowerCase() || '?'
+  const foreground = MONOGRAM_PALETTE[hashSeed(key) % MONOGRAM_PALETTE.length]
+  return { foreground, background: `${foreground}${MONOGRAM_BG_ALPHA}` }
+}
+
+const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u
+
+/** Two-letter monogram for multi-word names, otherwise the first two glyphs. */
+export function monogramFor(name: string): string {
+  const words = (name || '').trim().split(/[\s._\-/]+/).filter((word) => LETTER_OR_NUMBER.test(word))
+  const firstLetter = (word: string) => Array.from(word).find((char) => LETTER_OR_NUMBER.test(char)) ?? ''
+  if (words.length >= 2) {
+    return `${firstLetter(words[0])}${firstLetter(words[1])}`.toUpperCase() || '?'
+  }
+  const letters = Array.from((name || '').trim()).filter((char) => LETTER_OR_NUMBER.test(char))
+  return letters.slice(0, 2).join('').toUpperCase() || '?'
+}

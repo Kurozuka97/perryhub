@@ -1,9 +1,12 @@
 'use client'
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import dynamic from 'next/dynamic'
+import { ChevronDown, ChevronUp, Search, Star, X } from 'lucide-react'
 import { Channel } from '@/lib/types'
 import { useIPTV } from '@/hooks/useIPTV'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
+import Icon from './Icon'
+import { ListRowSkeleton } from './Skeleton'
 import PullIndicator from './PullIndicator'
 import TabGlyph from './TabGlyph'
 
@@ -214,9 +217,7 @@ function ChannelRow({
                 aria-label={`Move ${channel.name} up in favorites`}
                 className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 disabled:opacity-20"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="6 15 12 9 18 15" />
-                </svg>
+                <Icon icon={ChevronUp} size="md" />
               </button>
               <button
                 type="button"
@@ -225,9 +226,7 @@ function ChannelRow({
                 aria-label={`Move ${channel.name} down in favorites`}
                 className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 disabled:opacity-20"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
+                <Icon icon={ChevronDown} size="md" />
               </button>
             </>
           )}
@@ -239,9 +238,13 @@ function ChannelRow({
               aria-pressed={favorite}
               className="press flex h-11 w-11 items-center justify-center rounded-full"
             >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill={favorite ? 'var(--accent)' : 'none'} stroke={favorite ? 'var(--accent)' : 'rgba(255,255,255,0.58)'} strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
-              </svg>
+              <Icon
+                icon={Star}
+                size="md"
+                fill={favorite ? 'currentColor' : 'none'}
+                strokeWidth={1.8}
+                style={{ color: favorite ? 'var(--accent)' : 'rgba(255,255,255,0.58)' }}
+              />
             </button>
           )}
         </div>
@@ -367,10 +370,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       <div className="shrink-0 space-y-2.5 border-b border-white/[0.05] px-4 pb-3 pt-1 md:px-8">
         <div className="flex items-center gap-2.5">
           <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-white/40">
-              <circle cx="11" cy="11" r="7.5" />
-              <path d="m21 21-4.35-4.35" />
-            </svg>
+            <Icon icon={Search} size="sm" className="text-white/40" />
             <label htmlFor="iptv-search" className="sr-only">Search channels</label>
             <input
               id="iptv-search"
@@ -393,9 +393,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
                 aria-label="Clear channel search"
                 className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
               >
-                <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                  <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
+                <Icon icon={X} size="sm" />
               </button>
             )}
           </div>
@@ -409,9 +407,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
           <>
             <div className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain pb-0.5" role="group" aria-label="Channel categories">
               <Chip active={favOnly} onClick={() => setFavOnly((v) => !v)}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill={favOnly ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
-                </svg>
+                <Icon icon={Star} size="xs" fill={favOnly ? 'currentColor' : 'none'} strokeWidth={2} />
                 Favorites {favorites.length > 0 ? favorites.length : ''}
               </Chip>
               <Chip active={!favOnly && group === 'all'} onClick={() => { setFavOnly(false); setGroup('all') }}>
@@ -464,7 +460,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
         {loading ? (
           <div className="flex flex-col gap-2" aria-hidden="true">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="h-[68px] animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.03]" />
+              <ListRowSkeleton key={i} />
             ))}
           </div>
         ) : error && channels.length === 0 ? (
@@ -488,9 +484,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-accent/70">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill={favOnly ? 'none' : 'currentColor'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.5l-5.4 2.9 1-6.1L3.2 10l6.1-.9z" />
-              </svg>
+              <Icon icon={Star} size="lg" fill={favOnly ? 'none' : 'currentColor'} />
             </div>
             <p className="mt-4 text-sm font-medium text-white/80">
               {favOnly && favorites.length === 0 ? 'No favorites yet' : 'No channels match'}

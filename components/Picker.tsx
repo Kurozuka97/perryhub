@@ -2,7 +2,9 @@
 import { CSSProperties, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
+import { Check, ChevronDown, X } from 'lucide-react'
 import { useDialog } from '@/hooks/useDialog'
+import Icon from './Icon'
 
 export interface PickerOption {
   value: string
@@ -58,9 +60,7 @@ export default function Picker({ value, options, onChange, ariaLabel, style, cla
         }}
       >
         <span className="max-w-[150px] truncate">{selected?.label ?? value}</span>
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        <Icon icon={ChevronDown} size="xs" />
       </button>
 
       {mounted &&
@@ -108,9 +108,7 @@ export default function Picker({ value, options, onChange, ariaLabel, style, cla
                       aria-label="Close picker"
                       className="press -mr-3 flex h-11 w-11 items-center justify-center rounded-full text-white/55 hover:text-white"
                     >
-                      <svg width="12" height="12" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                        <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                      </svg>
+                      <Icon icon={X} size="sm" />
                     </button>
                   </div>
                   <div className="py-1.5">
@@ -138,9 +136,7 @@ export default function Picker({ value, options, onChange, ariaLabel, style, cla
                           <span className="truncate">{option.label}</span>
                           {isSelected && (
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/20">
-                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <polyline points="20 6 9 17 4 12" />
-                              </svg>
+                              <Icon icon={Check} size="xs" className="text-accent" />
                             </span>
                           )}
                         </button>

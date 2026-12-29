@@ -22,9 +22,24 @@ import {
 } from '@/lib/search-history'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { useOnlineStatus } from '@/hooks/useOnline'
+import {
+  ArrowUpRight,
+  Bookmark,
+  ChevronRight,
+  CircleAlert,
+  Pencil,
+  Play,
+  Search,
+  UserRound,
+  WifiOff,
+  X,
+} from 'lucide-react'
+import { SITE_ICON_SIZES } from '@/lib/site-icon'
+import Icon from './Icon'
 import SourceIcon from './SourceIcon'
 import TabGlyph from './TabGlyph'
 import PullIndicator from './PullIndicator'
+import { ShelfCardSkeleton } from './Skeleton'
 import type { DetailOrigin } from './SourceDetailSheet'
 
 interface Props {
@@ -132,14 +147,6 @@ function greetingForHour(): string {
   return 'Good evening'
 }
 
-function PlayIcon({ size = 13 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M7 4.5v15l12-7.5-12-7.5Z" />
-    </svg>
-  )
-}
-
 function SectionHeader({
   color,
   title,
@@ -169,9 +176,7 @@ function SectionHeader({
           className="press-sm flex min-h-[44px] shrink-0 items-center gap-0.5 rounded-full px-2.5 text-[12px] font-medium text-accent"
         >
           {action.label}
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
+          <Icon icon={ChevronRight} size="sm" />
         </button>
       )}
     </div>
@@ -205,21 +210,15 @@ function VaultStatusChip({ online }: { online: boolean }) {
 
 function ShelfCard({
   source,
-  tab,
-  tone,
   index,
   onOpen,
 }: {
   source: Source
-  tab?: Tab
-  /** Accent colour override when there is no tab (e.g. My Sites). */
-  tone?: string
   index: number
   onOpen: () => void
 }) {
   const name = cleanSourceName(source.name)
   const url = getValidSourceUrl(source) || ''
-  const color = tab ? TAB_META[tab].color : tone
   return (
     <button
       type="button"
@@ -234,10 +233,7 @@ function ShelfCard({
           url={url || undefined}
           emoji={source.emoji}
           name={name}
-          size={42}
-          radius={12}
-          tint={color ? `${color}1f` : undefined}
-          fg={color}
+          size={SITE_ICON_SIZES.row}
         />
         {source.nsfw ? (
           <span
@@ -292,8 +288,7 @@ function RecentCard({
             url={recent.url}
             emoji={recent.emoji}
             name={name}
-            size={46}
-            radius={13}
+            size={SITE_ICON_SIZES.card}
           />
         </div>
         <span className="mt-3 block truncate text-[13px] font-semibold text-white/90">{name}</span>
@@ -306,10 +301,7 @@ function RecentCard({
             className="mt-1.5 flex items-center gap-1 rounded-lg bg-accent/[0.12] px-1.5 py-1 text-[10.5px] font-semibold text-accent"
             title={recent.note}
           >
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
+            <Icon icon={Pencil} size="xs" />
             <span className="truncate">{recent.note}</span>
           </span>
         ) : null}
@@ -326,7 +318,7 @@ function RecentCard({
           aria-hidden="true"
           className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
         >
-          <PlayIcon size={13} />
+          <Icon icon={Play} size="xs" fill="currentColor" strokeWidth={2} />
         </span>
       </button>
     </div>
@@ -337,10 +329,7 @@ function ShelfSkeleton() {
   return (
     <div className="shelf no-scrollbar" aria-hidden="true">
       {Array.from({ length: 5 }).map((_, i) => (
-        <div
-          key={i}
-          className="h-[146px] w-[150px] shrink-0 animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.03]"
-        />
+        <ShelfCardSkeleton key={i} />
       ))}
     </div>
   )
@@ -563,14 +552,7 @@ export default function HomeScreen({
             role="status"
             className="flex items-center gap-2.5 rounded-2xl border border-[#fb923c]/25 bg-[#fb923c]/10 px-3.5 py-2.5 text-[12px] text-[#fdba74]"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M2 2l20 20" />
-              <path d="M8.5 16.5a5 5 0 0 1 7 0" />
-              <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
-              <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
-              <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
-              <circle cx="12" cy="20" r="1" fill="currentColor" />
-            </svg>
+            <Icon icon={WifiOff} size="sm" />
             <span>You&apos;re offline — showing cached sources, bookmarks and recents.</span>
           </div>
         </div>
@@ -608,10 +590,7 @@ export default function HomeScreen({
                 onClick={onSignIn}
                 className="press mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-4 text-[12px] font-semibold text-accent"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                </svg>
+                <Icon icon={UserRound} size="sm" />
                 Sign in or create ID
               </button>
             ) : null}
@@ -643,10 +622,7 @@ export default function HomeScreen({
 
           <form role="search" className="flex items-center gap-2.5" onSubmit={handleSearchSubmit}>
             <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-white/40">
-                <circle cx="11" cy="11" r="7.5" />
-                <path d="m21 21-4.35-4.35" />
-              </svg>
+              <Icon icon={Search} size="sm" className="text-white/40" />
               <label htmlFor="global-search" className="sr-only">Search everything</label>
               <input
                 ref={searchInputRef}
@@ -670,9 +646,7 @@ export default function HomeScreen({
                   aria-label="Clear search"
                   className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
                 >
-                  <svg width="13" height="13" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                    <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                  </svg>
+                  <Icon icon={X} size="sm" />
                 </button>
               ) : null}
             </div>
@@ -722,10 +696,7 @@ export default function HomeScreen({
             {shownResults.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-white/30">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="7.5" />
-                    <path d="m21 21-4.35-4.35" />
-                  </svg>
+                  <Icon icon={Search} size="lg" />
                 </div>
                 <p className="mt-4 text-sm font-medium text-white/75">No matches for &ldquo;{trimmedQuery}&rdquo;</p>
                 <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">
@@ -739,7 +710,6 @@ export default function HomeScreen({
                   const url = getValidSourceUrl(item.source) || ''
                   const kind = KIND_META[item.kind]
                   const origin: DetailOrigin = item.tab ?? item.kind
-                  const tone = item.tab ? TAB_META[item.tab].color : item.kind === 'mysites' ? TAB_META.mysites.color : undefined
                   return (
                     <button
                       key={item.key}
@@ -756,10 +726,7 @@ export default function HomeScreen({
                         url={url || undefined}
                         emoji={item.source.emoji}
                         name={name}
-                        size={42}
-                        radius={12}
-                        tint={tone ? `${tone}1f` : undefined}
-                        fg={tone}
+                        size={SITE_ICON_SIZES.row}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13.5px] font-semibold text-white/90">{name}</span>
@@ -816,9 +783,7 @@ export default function HomeScreen({
                       aria-label={`Remove “${term}” from recent searches`}
                       className="press absolute right-0 flex h-11 w-10 items-center justify-center rounded-full text-white/35 hover:text-white/70"
                     >
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                        <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                      </svg>
+                      <Icon icon={X} size="xs" />
                     </button>
                   </span>
                 ))}
@@ -851,8 +816,7 @@ export default function HomeScreen({
                     url={featured.url}
                     emoji={featured.emoji}
                     name={featuredName}
-                    size={64}
-                    radius={18}
+                    size={SITE_ICON_SIZES.hero}
                   />
                   <div className="min-w-0 flex-1">
                     <p className="text-[9.5px] uppercase tracking-[0.2em] text-accent" style={{ fontFamily: mono }}>
@@ -872,7 +836,7 @@ export default function HomeScreen({
                     {featured.note ? `Resume · ${featured.note}` : 'Tap to continue'}
                   </span>
                   <span className="flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-[12px] font-semibold text-accent-ink">
-                    <PlayIcon size={12} /> Continue
+                    <Icon icon={Play} size="xs" fill="currentColor" strokeWidth={2} /> Continue
                   </span>
                 </div>
               </button>
@@ -900,9 +864,7 @@ export default function HomeScreen({
                   </p>
                   <span className="mt-4 inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-accent px-4 text-[12px] font-semibold text-accent-ink">
                     Open the Vault
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
+                    <Icon icon={ChevronRight} size="sm" />
                   </span>
                 </div>
               </button>
@@ -959,9 +921,7 @@ export default function HomeScreen({
               ) : (
                 <div className="card flex items-center gap-3 rounded-2xl px-4 py-3.5">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ffb020]/15 text-[#ffb020]">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-                    </svg>
+                    <Icon icon={Bookmark} size="md" />
                   </span>
                   <p className="text-[12.5px] leading-snug text-white/50">
                     No bookmarks yet — open any source and tap <span className="font-medium text-white/75">Save</span> to pin it here.
@@ -986,7 +946,6 @@ export default function HomeScreen({
                       <ShelfCard
                         key={site.id}
                         source={siteSource}
-                        tone={TAB_META.mysites.color}
                         index={i}
                         onOpen={() => onOpenDetail(siteSource, 'mysites')}
                       />
@@ -1020,10 +979,7 @@ export default function HomeScreen({
                         >
                           <TabGlyph tab={tab} size={19} />
                         </span>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-white/25">
-                          <path d="M7 17L17 7" />
-                          <polyline points="8 7 17 7 17 16" />
-                        </svg>
+                        <Icon icon={ArrowUpRight} size="sm" className="text-white/25" />
                       </div>
                       <p
                         className={`mt-3 leading-none text-white ${isIptv ? 'text-[22px] tracking-[0.06em]' : 'text-[26px]'}`}
@@ -1044,9 +1000,7 @@ export default function HomeScreen({
             {!loading && totalSources === 0 ? (
               <div className="card mt-7 flex items-center gap-4 rounded-2xl p-5">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f87171]/10 text-[#f87171]">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
+                  <Icon icon={CircleAlert} size="lg" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white/90">Sources didn&apos;t load</p>
@@ -1083,7 +1037,6 @@ export default function HomeScreen({
                           <ShelfCard
                             key={`${getValidSourceUrl(source) || source.name}:${i}`}
                             source={source}
-                            tab={tab}
                             index={i}
                             onOpen={() => onOpenDetail(source, tab)}
                           />
@@ -1095,9 +1048,7 @@ export default function HomeScreen({
                           className="press card flex h-[146px] w-[108px] shrink-0 flex-col items-center justify-center gap-2 rounded-2xl text-white/60"
                         >
                           <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.04]">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <polyline points="9 18 15 12 9 6" />
-                            </svg>
+                            <Icon icon={ChevronRight} size="md" />
                           </span>
                           <span className="text-[9.5px] uppercase tracking-[0.12em]" style={{ fontFamily: mono }}>See all</span>
                         </button>
