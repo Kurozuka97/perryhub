@@ -46,7 +46,7 @@ Open `lib/iptv-sources.ts` and append to `IPTV_SOURCES`:
 
 ## Repo Sources
 
-`lib/types.ts` defines source URLs for each content tab under `REPO_URLS`. `app/api/repos/route.ts` fetches all URLs in parallel, validates/deduplicates them, caches the merged result for 1 hour in memory and at the CDN (`s-maxage=3600, stale-while-revalidate`), and serves it from `/api/repos`. `hooks/useRepos.ts` caches that payload in IndexedDB for 1 hour and falls back to direct GitHub fetching if the route is unavailable — the browser no longer makes 19 separate GitHub requests (and 21 playlist requests) on every page load.
+`lib/types.ts` defines source URLs for each content tab under `REPO_URLS`. `app/api/repos/route.ts` fetches all URLs in parallel, parses each payload with `lib/repo-parser.ts` (`parseRepoPayload` accepts legacy JSON arrays and the Keiyoushi extension-manifest format), validates/deduplicates them, caches the merged result for 1 hour in memory and at the CDN (`s-maxage=3600, stale-while-revalidate`), and serves it from `/api/repos`. `hooks/useRepos.ts` caches that payload in IndexedDB for 1 hour and falls back to direct GitHub fetching if the route is unavailable — the browser no longer makes a separate GitHub request for every repo (and every playlist) on each page load.
 
 ### Default Sources
 
@@ -59,14 +59,40 @@ Open `lib/types.ts` and append a URL to the relevant tab array:
 ```typescript
 export const REPO_URLS: Record<Tab, string[]> = {
   manga: [
-    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json',
+    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
     'https://example.com/manga-extra.json', // ← new source
   ],
   // ...
 }
 ```
 
-> URL must return a valid JSON array of `Source` objects.
+> Each URL may return either a legacy JSON array of `Source` objects or a Keiyoushi-style extension manifest (`{ extensionList: { extensions: [...] } }`). The manifest parser reads `name`, `packageName`, `versionName`, `resources.iconUrl` (https only), `contentWarning === 'CONTENT_WARNING_NSFW'` and the first `sources[].homeUrl`. Sources are deduplicated by normalized URL, first wins.
+
+---
+
+## My Sites & source icons
+
+### My Sites
+
+Users can save their own websites (`customSites` in `UserSettings`), signed in or as a guest:
+
+- Stored in account settings (`{ merge: true }` writes), included in guest → account merges and JSON backup export/import; capped at 50 sites and deduplicated by normalized URL.
+- Shown as a **My Sites** tab in the Vault, a shelf on Home once sites exist, and in global + Vault search. Manage from Settings → My Sites.
+- Add/edit dialog (`components/CustomSiteDialog.tsx` + `lib/custom-sites.ts`): URLs are auto-prefixed with `https://` and must be public `http(s)` links (private/LAN/non-http rejected), the name defaults to the hostname, an optional emoji glyph can be set, and an **18+** flag hides the site while "Show 18+ sources" is off.
+- The source detail sheet offers **Edit site** and a two-tap **Remove site**.
+- Custom hosts are not in the proxy allowlist (`HOST_NOT_ALLOWED`), so they fall back to a direct iframe; sites that refuse framing get the usual **Open in Tab** overlay.
+
+### Source icons
+
+`components/SourceIcon.tsx` + `lib/site-icon.ts` resolve every source icon through a fallback chain, memoizing candidate lists and remembering failed URLs for the session so broken images never flash:
+
+1. explicit `iconUrl` from the repo manifest (https only)
+2. package-derived CDN icons (Keiyoushi / yuzono / tach-extension, derived from `pkg`)
+3. Google S2 favicon (`https://www.google.com/s2/favicons?domain=<host>&sz=128`)
+4. DuckDuckGo favicon (`https://icons.duckduckgo.com/ip3/<host>.ico`)
+5. user emoji or a letter tile
+
+`iconUrl` and `emoji` are preserved on bookmarks, recents and backups.
 
 ---
 
@@ -82,7 +108,7 @@ npm run build      # production build
 | Script | Purpose |
 |--------|---------|
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run lint` | `next lint` (warnings are allowed; `<img>` warnings are intentional to avoid image-optimizer costs) |
+| `npm run lint` | `next lint` (keep at 0 warnings) |
 | `npm test` | Node's built-in test runner (`tests/*.test.ts`) |
 | `npm run build` | Production build |
 
@@ -94,7 +120,7 @@ CI runs the same checks plus the production build on every push (`.github/workfl
 
 All embedded content is served through `GET /api/proxy` (`lib/server/proxy.ts`), which enforces:
 
-- **SSRF protection** — private/loopback/link-local/reserved addresses are blocked in every notation (IPv4 abbreviations, hex/octal, IPv6, IPv4-mapped, 6to4), both before the request and after every redirect; a `dnsLookup` hook re-verifies that every hop resolves only to public addresses.
+- **SSRF protection** — private/loopback/link-local/reserved addresses are blocked in every notation (IPv4 abbreviations, hex/octal, IPv6, IPv4-mapped, 6to4), both before the request and after every redirect; a `dnsLookup` hook re-verifies that every hop resolves only to public addresses. The proxy resolves through the runtime's system DNS and fetches the original hostname (no custom DoH resolver or DNS picker; legacy `dnsProvider` settings and `?dns=` params are ignored).
 - **Redirect budget** — manual redirect following with a hop cap and per-hop re-validation.
 - **Response limits** — 8MB body cap and upstream request timeout.
 - **Sandboxing** — proxied HTML is delivered with a `sandbox` CSP (no `allow-same-origin`), so upstream scripts can never read Perry Hub state. Non-HTML responses get a strict `sandbox` header.
@@ -122,7 +148,7 @@ When a refusal is detected (or the page is genuinely unreachable), a dismissible
 
 ## Accounts (optional)
 
-Perry Hub works as a guest. Creating a Perry Hub ID syncs bookmarks and settings via Firebase.
+Perry Hub works as a guest. Creating a Perry Hub ID syncs bookmarks, recents, My Sites and settings via Firebase.
 
 ### Firebase Authentication (Email/Password)
 
