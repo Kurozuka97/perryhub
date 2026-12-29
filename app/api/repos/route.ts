@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { REPO_TABS, REPO_URLS, Tab, Source } from '@/lib/types'
 import { normalizeSources } from '@/lib/source-utils'
+import { parseRepoPayload } from '@/lib/repo-parser'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,8 +23,9 @@ async function fetchGroup(urls: string[]): Promise<Source[]> {
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
-      if (!Array.isArray(data)) throw new Error('Repo payload is not an array')
-      return data as Source[]
+      const sources = parseRepoPayload(data)
+      if (!sources) throw new Error('Unrecognised repo payload')
+      return sources
     }),
   )
   return results

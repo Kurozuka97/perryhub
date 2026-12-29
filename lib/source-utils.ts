@@ -1,5 +1,7 @@
 import type { Source } from './types.ts'
 import { isPrivateAddress } from './net.ts'
+import { normalizeIconUrl } from './site-icon.ts'
+import { sanitizeSiteEmoji } from './custom-sites.ts'
 
 /** Strips upstream prefix noise from display names. */
 export function cleanSourceName(name: string): string {
@@ -62,11 +64,18 @@ export function sanitizeSource(source: Source): Source | null {
     ? [{ baseUrl: validUrl }]
     : undefined
 
-  return {
+  const sanitized: Source = {
     ...source,
     baseUrl: validUrl,
     sources: sanitizedSources,
   }
+  const iconUrl = normalizeIconUrl(source.iconUrl)
+  if (iconUrl) sanitized.iconUrl = iconUrl
+  else delete sanitized.iconUrl
+  const emoji = sanitizeSiteEmoji(source.emoji)
+  if (emoji) sanitized.emoji = emoji
+  else delete sanitized.emoji
+  return sanitized
 }
 
 export function sanitizeSources(sources: Source[]): Source[] {

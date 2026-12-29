@@ -16,6 +16,11 @@ import PullIndicator from './PullIndicator'
 import { useDialog } from '@/hooks/useDialog'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { getValidSourceUrl } from '@/lib/source-utils'
+import {
+  MAX_CUSTOM_SITES,
+  customSiteToSource,
+  visibleCustomSites,
+} from '@/lib/custom-sites'
 import { safeStorage } from '@/lib/storage'
 import { clearSourceHealthCache } from '@/lib/source-health'
 import type { DetailOrigin } from './SourceDetailSheet'
@@ -45,6 +50,8 @@ interface Props {
   onBookmark: (source: Source) => void
   isBookmarked: (url: string) => boolean
   onRefresh: () => Promise<unknown>
+  /** Opens the “Add site” dialog for My Sites. */
+  onAddSite: () => void
   authMode: 'loading' | 'auth' | 'guest' | 'user'
   perryId: string | null
   uid: string
@@ -52,6 +59,7 @@ interface Props {
 
 type SortOption = 'default' | 'name' | 'lang' | 'version'
 type ViewMode = 'grid' | 'list'
+type SearchTab = Tab | 'mysites'
 
 const PAGE_SIZE = 150
 const SEARCH_DEBOUNCE_MS = 150
@@ -83,7 +91,15 @@ function fuzzyMatch(str: string, query: string): boolean {
 }
 
 function bookmarkToSource(b: BookmarkedSource): Source {
-  return { name: b.name, lang: b.lang, nsfw: b.nsfw, pkg: b.pkg, baseUrl: b.url }
+  return {
+    name: b.name,
+    lang: b.lang,
+    nsfw: b.nsfw,
+    ...(b.pkg ? { pkg: b.pkg } : {}),
+    ...(b.iconUrl ? { iconUrl: b.iconUrl } : {}),
+    ...(b.emoji ? { emoji: b.emoji } : {}),
+    baseUrl: b.url,
+  }
 }
 
 function readView(): ViewMode {
@@ -149,6 +165,7 @@ export default function VaultModal({
   onBookmark,
   isBookmarked,
   onRefresh,
+  onAddSite,
   authMode,
   perryId,
   uid,
@@ -198,6 +215,8 @@ export default function VaultModal({
   const prefLang = settings.prefLang
   const showNSFW = settings.showNSFW
   const bookmarks = useMemo(() => settings.bookmarks || [], [settings.bookmarks])
+  const customSites = useMemo(() => settings.customSites || [], [settings.customSites])
+  const visibleSites = useMemo(() => visibleCustomSites(customSites, showNSFW), [customSites, showNSFW])
 
   // Reset pagination whenever the result set changes shape.
   useEffect(() => {
@@ -209,7 +228,7 @@ export default function VaultModal({
   const pull = usePullToRefresh(onRefresh, pullEnabled)
 
   const langs = useMemo(() => {
-    if (activeTab === 'bookmarks' || activeTab === 'iptv') return []
+    if (activeTab === 'bookmarks' || activeTab === 'iptv' || activeTab === 'mysites') return []
     const data = repos[activeTab as Tab] || []
     // 'all' is the sentinel for "no language filter" — a repo entry whose
     // lang is literally "all" (multi-language source) must not collide with it.
@@ -219,19 +238,24 @@ export default function VaultModal({
   }, [repos, activeTab])
 
   const crossTabGroups = useMemo(() => {
-    if (!isSearching) return [] as { tab: Tab; items: Source[] }[]
+    if (!isSearching) return [] as { tab: SearchTab; items: Source[] }[]
     const allTabs: Tab[] = ['manga', 'anime', 'alternative']
-    return allTabs
-      .map((tab) => ({
-        tab,
-        items: (repos[tab] || []).filter((s) => {
-          const matchSearch = fuzzyMatch(s.name, search)
-          const matchNSFW = showNSFW || !s.nsfw
-          return matchSearch && matchNSFW
-        }),
-      }))
-      .filter((group) => group.items.length > 0)
-  }, [repos, search, isSearching, showNSFW])
+    const repoGroups = allTabs.map((tab) => ({
+      tab: tab as SearchTab,
+      items: (repos[tab] || []).filter((s) => {
+        const matchSearch = fuzzyMatch(s.name, search)
+        const matchNSFW = showNSFW || !s.nsfw
+        return matchSearch && matchNSFW
+      }),
+    }))
+    const siteGroup = {
+      tab: 'mysites' as SearchTab,
+      items: visibleSites
+        .map(customSiteToSource)
+        .filter((s) => fuzzyMatch(s.name, search) || fuzzyMatch(getValidSourceUrl(s) || '', search)),
+    }
+    return [...repoGroups, siteGroup].filter((group) => group.items.length > 0)
+  }, [repos, search, isSearching, showNSFW, visibleSites])
 
   const crossTabTotal = useMemo(
     () => crossTabGroups.reduce((sum, group) => sum + group.items.length, 0),
@@ -239,7 +263,7 @@ export default function VaultModal({
   )
 
   const visibleGroups = useMemo(() => {
-    if (!isSearching) return [] as { tab: Tab; items: Source[]; visible: Source[] }[]
+    if (!isSearching) return [] as { tab: SearchTab; items: Source[]; visible: Source[] }[]
     let remaining = limit
     return crossTabGroups
       .map((group) => {
@@ -255,11 +279,13 @@ export default function VaultModal({
 
     const data: Source[] = activeTab === 'bookmarks'
       ? bookmarks.map(bookmarkToSource)
-      : repos[activeTab as Tab] || []
+      : activeTab === 'mysites'
+        ? visibleSites.map(customSiteToSource)
+        : repos[activeTab as Tab] || []
 
     let result = data.filter((s) => {
       const matchSearch = fuzzyMatch(s.name, search)
-      const matchLang = activeTab === 'bookmarks' || prefLang === 'all' || s.lang === prefLang
+      const matchLang = activeTab === 'bookmarks' || activeTab === 'mysites' || prefLang === 'all' || s.lang === prefLang
       const matchNSFW = showNSFW || !s.nsfw
       return matchSearch && matchLang && matchNSFW
     })
@@ -271,12 +297,13 @@ export default function VaultModal({
       result = [...result].sort((a, b) => (b.version || '0').localeCompare(a.version || '0'))
 
     return result
-  }, [repos, activeTab, search, sort, bookmarks, isSearching, prefLang, showNSFW])
+  }, [repos, activeTab, search, sort, bookmarks, visibleSites, isSearching, prefLang, showNSFW])
 
   const counts: Record<VaultTab, number | undefined> = {
     manga: repos.manga.length,
     anime: repos.anime.length,
     alternative: repos.alternative.length,
+    mysites: visibleSites.length,
     bookmarks: bookmarks.length,
     iptv: undefined,
   }
@@ -314,9 +341,11 @@ export default function VaultModal({
 
   const shown = filtered.slice(0, limit)
   const showsBookmarksTab = activeTab === 'bookmarks'
+  const showsMysitesTab = activeTab === 'mysites'
   const activeColor = TAB_META[activeTab].color
-  const sectionTitle = showsBookmarksTab ? 'Your bookmarks' : activeTab === 'iptv' ? 'IPTV' : TAB_META[activeTab as Tab].label
-  const listOrigin: DetailOrigin = showsBookmarksTab ? 'bookmarks' : (activeTab as Tab)
+  const sectionTitle = showsBookmarksTab ? 'Your bookmarks' : activeTab === 'iptv' ? 'IPTV' : TAB_META[activeTab].label
+  const listOrigin: DetailOrigin = showsBookmarksTab ? 'bookmarks' : showsMysitesTab ? 'mysites' : (activeTab as Tab)
+  const sitesFull = customSites.length >= MAX_CUSTOM_SITES
 
   return (
     <AnimatePresence>
@@ -493,13 +522,30 @@ export default function VaultModal({
                 {!isSearching && (
                   <div className="shrink-0 pb-2.5">
                     <div className="no-scrollbar flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 pb-0.5 md:px-8">
+                      {showsMysitesTab && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={onAddSite}
+                            disabled={sitesFull}
+                            className="press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-accent px-3.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-accent-ink disabled:opacity-50"
+                            style={{ fontFamily: mono }}
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                              <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            {sitesFull ? 'My Sites full' : 'Add site'}
+                          </button>
+                          <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-white/[0.08]" />
+                        </>
+                      )}
                       {SORT_OPTIONS.map((opt) => (
                         <Chip key={opt.value} active={sort === opt.value} onClick={() => setSort(opt.value)}>
                           {opt.value === 'default' ? 'Sort' : ''}{opt.value === 'default' ? ' · ' : ''}{opt.label}
                         </Chip>
                       ))}
 
-                      {!showsBookmarksTab && (
+                      {!showsBookmarksTab && !showsMysitesTab && (
                         <>
                           <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-white/[0.08]" />
                           <button
@@ -600,7 +646,7 @@ export default function VaultModal({
                         )}
                       </>
                     )
-                  ) : loading && !showsBookmarksTab ? (
+                  ) : loading && !showsBookmarksTab && !showsMysitesTab ? (
                     <>
                       <VaultSectionHeader color={activeColor} title={sectionTitle} count={0} />
                       <div className={view === 'grid' ? GRID_CLASS : 'flex flex-col gap-2'} aria-hidden="true">
@@ -620,6 +666,31 @@ export default function VaultModal({
                         title="No bookmarks yet"
                         hint="Open any source and tap Save to pin it here."
                       />
+                    ) : showsMysitesTab ? (
+                      customSites.length === 0 ? (
+                        <EmptyState
+                          title="No saved sites yet"
+                          hint="Add any website you use — manga readers, anime streams, novels — and open it here, embedded or in a new tab. Your sites sync with your account and backups."
+                          action={
+                            <button
+                              type="button"
+                              onClick={onAddSite}
+                              disabled={sitesFull}
+                              className="press mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-5 text-[12.5px] font-semibold text-accent-ink disabled:opacity-50"
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                              </svg>
+                              Add your first site
+                            </button>
+                          }
+                        />
+                      ) : (
+                        <EmptyState
+                          title="No sites to show"
+                          hint="Your saved sites are marked 18+. Turn on “Show 18+ sources” in Settings to see them."
+                        />
+                      )
                     ) : (
                       <EmptyState
                         title="No results"
@@ -641,7 +712,7 @@ export default function VaultModal({
                               key={`${url}:${i}`}
                               source={source}
                               index={i}
-                              tab={showsBookmarksTab ? undefined : (activeTab as Tab)}
+                              tab={showsBookmarksTab ? undefined : activeTab}
                               variant={view}
                               onOpen={(s) => onOpenDetail(s, listOrigin)}
                               onBookmark={onBookmark}
@@ -667,7 +738,7 @@ export default function VaultModal({
                   style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
                 >
                   <span className="truncate text-[9.5px] uppercase tracking-[0.12em] text-white/35" style={{ fontFamily: mono }}>
-                    M:{counts.manga} · A:{counts.anime} · Alt:{counts.alternative} · ★:{counts.bookmarks}
+                    M:{counts.manga} · A:{counts.anime} · Alt:{counts.alternative} · Mine:{counts.mysites} · ★:{counts.bookmarks}
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-[9.5px] uppercase tracking-[0.12em] text-white/40" style={{ fontFamily: mono }}>
                     <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} />
@@ -683,7 +754,7 @@ export default function VaultModal({
   )
 }
 
-function EmptyState({ title, hint }: { title: string; hint: string }) {
+function EmptyState({ title, hint, action }: { title: string; hint: string; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-white/30">
@@ -694,6 +765,7 @@ function EmptyState({ title, hint }: { title: string; hint: string }) {
       </div>
       <p className="mt-4 text-sm font-medium text-white/75">{title}</p>
       <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">{hint}</p>
+      {action}
     </div>
   )
 }

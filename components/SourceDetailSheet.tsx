@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Source, Tab, TAB_META } from '@/lib/types'
+import { CustomSite, Source, Tab, TAB_META } from '@/lib/types'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
 import {
   checkSourceHealth,
@@ -13,7 +13,7 @@ import { domainOf, timeAgo } from '@/lib/format'
 import { useDialog } from '@/hooks/useDialog'
 import SourceIcon from './SourceIcon'
 
-export type DetailOrigin = Tab | 'bookmarks' | 'recents'
+export type DetailOrigin = Tab | 'bookmarks' | 'recents' | 'mysites'
 
 interface Props {
   source: Source | null
@@ -27,6 +27,10 @@ interface Props {
   recentNote?: string
   /** Persists a progress note on a recent entry (e.g. "Ch. 42"). */
   onSaveRecentNote?: (url: string, note: string) => Promise<void> | void
+  /** Matching saved entry when viewing a “My Sites” item. */
+  savedSite?: CustomSite | null
+  onEditSite?: (site: CustomSite) => void
+  onRemoveSite?: (site: CustomSite) => void
 }
 
 const HEALTH: Record<SourceHealthStatus, { dot: string; text: string; label: string; hint: string }> = {
@@ -75,9 +79,34 @@ function SheetContent({
   isBookmarked,
   recentNote,
   onSaveRecentNote,
+  savedSite,
+  onEditSite,
+  onRemoveSite,
 }: Props & { source: Source }) {
   const sheetRef = useRef<HTMLDivElement>(null)
   useDialog(true, onClose, sheetRef)
+
+  // Two-tap removal for saved sites so a stray tap can't delete one.
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const removeTimer = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (removeTimer.current) window.clearTimeout(removeTimer.current)
+    }
+  }, [])
+  const handleRemoveSite = () => {
+    if (!savedSite || !onRemoveSite) return
+    if (!confirmRemove) {
+      setConfirmRemove(true)
+      if (removeTimer.current) window.clearTimeout(removeTimer.current)
+      removeTimer.current = window.setTimeout(() => setConfirmRemove(false), 3500)
+      return
+    }
+    if (removeTimer.current) window.clearTimeout(removeTimer.current)
+    setConfirmRemove(false)
+    onRemoveSite(savedSite)
+    onClose()
+  }
 
   const url = getValidSourceUrl(source) || ''
   const hasUrl = url !== ''
@@ -153,10 +182,13 @@ function SheetContent({
 
   const sectionLabel = meta ? meta.label.toLowerCase() : origin === 'recents' ? 'recently visited' : 'listed'
   const description =
-    `“${name}” is a ${sectionLabel} source${lang ? ` in ${lang}` : ''} hosted at ${domain}. ` +
-    (origin === 'anime'
-      ? 'Stream it inside Perry Hub, or open the original site in a new tab if it refuses to be embedded.'
-      : 'Open it embedded right here, or switch to a new tab if the site blocks embedding.')
+    origin === 'mysites'
+      ? `“${name}” is one of your saved sites, hosted at ${domain}. ` +
+        'Open it embedded right here, or switch to a new tab if the site blocks embedding.'
+      : `“${name}” is a ${sectionLabel} source${lang ? ` in ${lang}` : ''} hosted at ${domain}. ` +
+        (origin === 'anime'
+          ? 'Stream it inside Perry Hub, or open the original site in a new tab if it refuses to be embedded.'
+          : 'Open it embedded right here, or switch to a new tab if the site blocks embedding.')
 
   const primaryExternal = preferExternal
 
@@ -205,7 +237,17 @@ function SheetContent({
         {/* Hero */}
         <div className="px-5 pt-3 pb-1">
           <div className="flex items-start gap-4">
-            <SourceIcon pkg={source.pkg} name={name} size={64} radius={18} tint={meta ? `${meta.color}26` : undefined} fg={meta?.color} />
+            <SourceIcon
+              pkg={source.pkg}
+              iconUrl={source.iconUrl}
+              url={hasUrl ? url : undefined}
+              emoji={source.emoji}
+              name={name}
+              size={64}
+              radius={18}
+              tint={meta ? `${meta.color}26` : undefined}
+              fg={meta?.color}
+            />
             <div className="min-w-0 flex-1 pr-10 pt-0.5">
               <h2 className="text-[20px] font-semibold leading-tight text-white/95 break-words">{name}</h2>
               <p className="mt-1 truncate text-[11.5px] text-white/45" style={{ fontFamily: mono }}>{domain}</p>
@@ -397,6 +439,45 @@ function SheetContent({
                 </button>
               </div>
             </>
+          )}
+          {origin === 'mysites' && savedSite && (onEditSite || onRemoveSite) && (
+            <div className="flex items-stretch gap-2.5">
+              {onEditSite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onEditSite(savedSite)
+                    onClose()
+                  }}
+                  className="press card flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-medium text-white/80"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                  Edit site
+                </button>
+              )}
+              {onRemoveSite && (
+                <button
+                  type="button"
+                  onClick={handleRemoveSite}
+                  aria-live="polite"
+                  className={`press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border px-3 text-[12.5px] font-medium transition-colors ${
+                    confirmRemove
+                      ? 'border-[#f87171]/50 bg-[#f87171]/15 text-[#fecaca]'
+                      : 'border-white/[0.08] bg-white/[0.04] text-white/65'
+                  }`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 7h16" />
+                    <path d="M9.5 7V4.5h5V7" />
+                    <path d="M6 7l1 13h10l1-13" />
+                  </svg>
+                  {confirmRemove ? 'Tap again to remove' : 'Remove site'}
+                </button>
+              )}
+            </div>
           )}
           {!hasUrl && (
             <p className="pt-1 text-center text-[11px]" style={{ fontFamily: mono, color: '#f87171' }}>

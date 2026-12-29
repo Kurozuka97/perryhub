@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type UIEvent } from 'react'
 import {
   BookmarkedSource,
+  CustomSite,
   RecentSource,
   Source,
   Tab,
@@ -11,6 +12,7 @@ import {
   TAB_META,
 } from '@/lib/types'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
+import { customSiteToSource, visibleCustomSites } from '@/lib/custom-sites'
 import { domainOf, timeAgo } from '@/lib/format'
 import {
   addRecentSearch,
@@ -35,6 +37,8 @@ interface Props {
   onOpenDetail: (source: Source, origin?: DetailOrigin) => void
   recents?: RecentSource[]
   bookmarks?: BookmarkedSource[]
+  customSites?: CustomSite[]
+  showNSFW?: boolean
   loading: boolean
   onRefresh: () => Promise<unknown>
   cloudStatus: 'connecting' | 'online' | 'error'
@@ -46,7 +50,7 @@ interface Props {
   onClearRecents?: () => void | Promise<void>
 }
 
-type SearchKind = Tab | 'bookmarks' | 'recents'
+type SearchKind = Tab | 'bookmarks' | 'recents' | 'mysites'
 type SearchChip = 'all' | SearchKind
 
 interface SearchItem {
@@ -67,6 +71,7 @@ const SEARCH_CHIPS: { id: SearchChip; label: string; color?: string }[] = [
   { id: 'manga', label: 'Manga', color: TAB_META.manga.color },
   { id: 'anime', label: 'Anime', color: TAB_META.anime.color },
   { id: 'alternative', label: 'Alt', color: TAB_META.alternative.color },
+  { id: 'mysites', label: 'My Sites', color: TAB_META.mysites.color },
   { id: 'bookmarks', label: 'Bookmarks', color: TAB_META.bookmarks.color },
   { id: 'recents', label: 'Recents' },
 ]
@@ -75,16 +80,33 @@ const KIND_META: Record<SearchKind, { label: string; color: string }> = {
   manga: { label: 'Manga', color: TAB_META.manga.color },
   anime: { label: 'Anime', color: TAB_META.anime.color },
   alternative: { label: 'Alt', color: TAB_META.alternative.color },
+  mysites: { label: 'Mine', color: TAB_META.mysites.color },
   bookmarks: { label: 'Saved', color: TAB_META.bookmarks.color },
   recents: { label: 'Recent', color: 'var(--accent)' },
 }
 
 function bookmarkToSource(b: BookmarkedSource): Source {
-  return { name: b.name, lang: b.lang, nsfw: b.nsfw, pkg: b.pkg, baseUrl: b.url }
+  return {
+    name: b.name,
+    lang: b.lang,
+    nsfw: b.nsfw,
+    ...(b.pkg ? { pkg: b.pkg } : {}),
+    ...(b.iconUrl ? { iconUrl: b.iconUrl } : {}),
+    ...(b.emoji ? { emoji: b.emoji } : {}),
+    baseUrl: b.url,
+  }
 }
 
 function recentToSource(r: RecentSource): Source {
-  return { name: r.name, lang: r.lang, nsfw: r.nsfw, pkg: r.pkg, baseUrl: r.url }
+  return {
+    name: r.name,
+    lang: r.lang,
+    nsfw: r.nsfw,
+    ...(r.pkg ? { pkg: r.pkg } : {}),
+    ...(r.iconUrl ? { iconUrl: r.iconUrl } : {}),
+    ...(r.emoji ? { emoji: r.emoji } : {}),
+    baseUrl: r.url,
+  }
 }
 
 function matchesQuery(source: Source, ql: string): boolean {
@@ -184,17 +206,20 @@ function VaultStatusChip({ online }: { online: boolean }) {
 function ShelfCard({
   source,
   tab,
+  tone,
   index,
   onOpen,
 }: {
   source: Source
   tab?: Tab
+  /** Accent colour override when there is no tab (e.g. My Sites). */
+  tone?: string
   index: number
   onOpen: () => void
 }) {
   const name = cleanSourceName(source.name)
   const url = getValidSourceUrl(source) || ''
-  const meta = tab ? TAB_META[tab] : null
+  const color = tab ? TAB_META[tab].color : tone
   return (
     <button
       type="button"
@@ -205,11 +230,14 @@ function ShelfCard({
       <div className="flex items-start justify-between gap-2">
         <SourceIcon
           pkg={source.pkg}
+          iconUrl={source.iconUrl}
+          url={url || undefined}
+          emoji={source.emoji}
           name={name}
           size={42}
           radius={12}
-          tint={meta ? `${meta.color}1f` : undefined}
-          fg={meta?.color}
+          tint={color ? `${color}1f` : undefined}
+          fg={color}
         />
         {source.nsfw ? (
           <span
@@ -258,7 +286,15 @@ function RecentCard({
         className="press card flex h-full w-full flex-col rounded-2xl p-3 text-left outline-offset-[-2px]"
       >
         <div className="flex items-center">
-          <SourceIcon pkg={recent.pkg} name={name} size={46} radius={13} />
+          <SourceIcon
+            pkg={recent.pkg}
+            iconUrl={recent.iconUrl}
+            url={recent.url}
+            emoji={recent.emoji}
+            name={name}
+            size={46}
+            radius={13}
+          />
         </div>
         <span className="mt-3 block truncate text-[13px] font-semibold text-white/90">{name}</span>
         <span className="mt-0.5 block truncate text-[9.5px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: mono }}>
@@ -320,6 +356,8 @@ export default function HomeScreen({
   onOpenDetail,
   recents = [],
   bookmarks = [],
+  customSites = [],
+  showNSFW = false,
   loading,
   onRefresh,
   cloudStatus,
@@ -426,6 +464,7 @@ export default function HomeScreen({
     [mangaSources, animeSources, altSources],
   )
 
+  const visibleSites = useMemo(() => visibleCustomSites(customSites, showNSFW), [customSites, showNSFW])
   const totalSources = mangaSources.length + animeSources.length + altSources.length
   const vaultOnline = online && cloudStatus !== 'error'
 
@@ -433,7 +472,7 @@ export default function HomeScreen({
   const who = perryId ? perryId : authMode === 'guest' ? 'Guest' : null
 
   // ── Global search index ──────────────────────────────────────────────────
-  const { repoItems, bookmarkItems, recentItems } = useMemo(() => {
+  const { repoItems, siteItems, bookmarkItems, recentItems } = useMemo(() => {
     const repos: SearchItem[] = []
     for (const tab of REPO_TABS) {
       for (const source of reposByTab[tab]) {
@@ -441,6 +480,11 @@ export default function HomeScreen({
         repos.push({ key: `${tab}:${url}`, source, tab, kind: tab })
       }
     }
+    const sites: SearchItem[] = visibleSites.map((site) => ({
+      key: `my:${site.id}`,
+      source: customSiteToSource(site),
+      kind: 'mysites',
+    }))
     const saved: SearchItem[] = bookmarks.map((b) => ({
       key: `bm:${b.url}`,
       source: bookmarkToSource(b),
@@ -451,15 +495,15 @@ export default function HomeScreen({
       source: recentToSource(r),
       kind: 'recents',
     }))
-    return { repoItems: repos, bookmarkItems: saved, recentItems: visited }
-  }, [reposByTab, bookmarks, recents])
+    return { repoItems: repos, siteItems: sites, bookmarkItems: saved, recentItems: visited }
+  }, [reposByTab, visibleSites, bookmarks, recents])
 
   const trimmedQuery = query.trim()
   const searching = trimmedQuery.length > 0
 
   const resultsByKind = useMemo<Record<SearchChip, SearchItem[]>>(() => {
     const empty: Record<SearchChip, SearchItem[]> = {
-      all: [], manga: [], anime: [], alternative: [], bookmarks: [], recents: [],
+      all: [], manga: [], anime: [], alternative: [], mysites: [], bookmarks: [], recents: [],
     }
     const ql = trimmedQuery.toLowerCase()
     if (!ql) return empty
@@ -468,13 +512,14 @@ export default function HomeScreen({
     const manga = filter(repoItems.filter((item) => item.tab === 'manga'))
     const anime = filter(repoItems.filter((item) => item.tab === 'anime'))
     const alternative = filter(repoItems.filter((item) => item.tab === 'alternative'))
+    const mine = filter(siteItems)
     const saved = filter(bookmarkItems)
     const visited = filter(recentItems)
 
     // "All" is de-duplicated by URL, preferring the repo entry (keeps its tab).
     const all: SearchItem[] = []
     const seen = new Set<string>()
-    for (const group of [manga, anime, alternative, saved, visited]) {
+    for (const group of [manga, anime, alternative, mine, saved, visited]) {
       for (const item of group) {
         const dedupeKey = getValidSourceUrl(item.source) || `name:${cleanSourceName(item.source.name)}`
         if (seen.has(dedupeKey)) continue
@@ -482,8 +527,8 @@ export default function HomeScreen({
         all.push(item)
       }
     }
-    return { all, manga, anime, alternative, bookmarks: saved, recents: visited }
-  }, [trimmedQuery, repoItems, bookmarkItems, recentItems])
+    return { all, manga, anime, alternative, mysites: mine, bookmarks: saved, recents: visited }
+  }, [trimmedQuery, repoItems, siteItems, bookmarkItems, recentItems])
 
   const activeResults = resultsByKind[chip]
   const shownResults = activeResults.slice(0, searchLimit)
@@ -609,7 +654,7 @@ export default function HomeScreen({
                 type="search"
                 value={query}
                 onChange={(e) => handleQueryChange(e.target.value)}
-                placeholder="Search sources, bookmarks, recents…"
+                placeholder="Search sources, My Sites, bookmarks…"
                 autoCapitalize="none"
                 autoCorrect="off"
                 autoComplete="off"
@@ -694,6 +739,7 @@ export default function HomeScreen({
                   const url = getValidSourceUrl(item.source) || ''
                   const kind = KIND_META[item.kind]
                   const origin: DetailOrigin = item.tab ?? item.kind
+                  const tone = item.tab ? TAB_META[item.tab].color : item.kind === 'mysites' ? TAB_META.mysites.color : undefined
                   return (
                     <button
                       key={item.key}
@@ -706,11 +752,14 @@ export default function HomeScreen({
                     >
                       <SourceIcon
                         pkg={item.source.pkg}
+                        iconUrl={item.source.iconUrl}
+                        url={url || undefined}
+                        emoji={item.source.emoji}
                         name={name}
                         size={42}
                         radius={12}
-                        tint={item.tab ? `${TAB_META[item.tab].color}1f` : undefined}
-                        fg={item.tab ? TAB_META[item.tab].color : undefined}
+                        tint={tone ? `${tone}1f` : undefined}
+                        fg={tone}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13.5px] font-semibold text-white/90">{name}</span>
@@ -796,7 +845,15 @@ export default function HomeScreen({
                   <div className="absolute bottom-[-70px] left-[-30px] h-44 w-44 rounded-full bg-[#ff8c42]/20 blur-[70px]" />
                 </div>
                 <div className="relative flex items-center gap-4">
-                  <SourceIcon pkg={featured.pkg} name={featuredName} size={64} radius={18} />
+                  <SourceIcon
+                    pkg={featured.pkg}
+                    iconUrl={featured.iconUrl}
+                    url={featured.url}
+                    emoji={featured.emoji}
+                    name={featuredName}
+                    size={64}
+                    radius={18}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="text-[9.5px] uppercase tracking-[0.2em] text-accent" style={{ fontFamily: mono }}>
                       Jump back in
@@ -912,6 +969,32 @@ export default function HomeScreen({
                 </div>
               )}
             </section>
+
+            {/* My Sites shelf — user-added websites (hidden until at least one is saved) */}
+            {visibleSites.length > 0 && (
+              <section className="mt-7" aria-label="My Sites">
+                <SectionHeader
+                  color={TAB_META.mysites.color}
+                  title="My Sites"
+                  count={visibleSites.length}
+                  action={{ label: 'See all', onClick: () => onOpenVaultTab('mysites') }}
+                />
+                <div className="shelf no-scrollbar">
+                  {visibleSites.map((site, i) => {
+                    const siteSource = customSiteToSource(site)
+                    return (
+                      <ShelfCard
+                        key={site.id}
+                        source={siteSource}
+                        tone={TAB_META.mysites.color}
+                        index={i}
+                        onOpen={() => onOpenDetail(siteSource, 'mysites')}
+                      />
+                    )
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Quick tiles */}
             <section className="mt-7" aria-label="Quick access">
@@ -1032,6 +1115,7 @@ export default function HomeScreen({
               </p>
               <p className="text-[9.5px] uppercase tracking-[0.14em] text-white/25" style={{ fontFamily: mono }}>
                 M:{mangaSources.length} · A:{animeSources.length} · Alt:{altSources.length}
+                {visibleSites.length > 0 ? ` · Mine:${visibleSites.length}` : ''}
               </p>
             </footer>
           </>

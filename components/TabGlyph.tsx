@@ -44,6 +44,15 @@ export default function TabGlyph({ tab, size = 20 }: { tab: VaultTab; size?: num
           <path d="M8 2.5l4 4 4-4" />
         </svg>
       )
+    case 'mysites':
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
+          <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
+          <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
+          <path d="M17 13.5v7M13.5 17h7" />
+        </svg>
+      )
     case 'bookmarks':
       return (
         <svg {...common}>

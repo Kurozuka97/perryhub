@@ -7,11 +7,13 @@ import HomeScreen from '@/components/HomeScreen'
 import MobileTabBar from '@/components/MobileTabBar'
 import AuthScreen from '@/components/AuthScreen'
 import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailSheet'
+import CustomSiteDialog from '@/components/CustomSiteDialog'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
-import { Source, VAULT_TABS, VaultTab } from '@/lib/types'
+import { CustomSite, Source, VAULT_TABS, VaultTab } from '@/lib/types'
 import { DEAD_CODES, DIRECT_FALLBACK_CODES } from '@/lib/proxy-codes'
 import { getValidSourceUrl } from '@/lib/source-utils'
+import { customSiteToSource, findCustomSiteByUrl } from '@/lib/custom-sites'
 import { isPublicHttpUrl } from '@/lib/net'
 import { themeColorFor } from '@/lib/pwa'
 
@@ -49,6 +51,8 @@ export default function Home() {
   const [vaultInitialTab, setVaultInitialTab] = useState<VaultTab>('manga')
   const pendingShortcutRef = useRef<VaultTab | null>(null)
   const [detail, setDetail] = useState<{ source: Source; origin?: DetailOrigin } | null>(null)
+  /** My Sites add/edit dialog; `site: null` means adding a new site. */
+  const [siteEditor, setSiteEditor] = useState<{ site: CustomSite | null } | null>(null)
   // iframeSrc is the fully-resolved URL set only after proxy/direct decision is made
   const [iframeSrc, setIframeSrc] = useState('')
   const [frameUrl, setFrameUrl] = useState('')
@@ -121,15 +125,28 @@ export default function Home() {
       setSourceStatus('loading')
       setEmbedIssue('')
 
-      // Add to recents (fire-and-forget)
-      const allSources = [...repos.manga, ...repos.anime, ...repos.alternative]
-      const matched = allSources.find((s) => getValidSourceUrl(s) === url)
+      // Add to recents (fire-and-forget). Custom sites count as sources too,
+      // so their icon (emoji / iconUrl / nsfw flag) carries over into recents.
+      const customSources = (settings.customSites || []).map(customSiteToSource)
+      const allSources = [...repos.manga, ...repos.anime, ...repos.alternative, ...customSources]
+      let normalizedUrl = url
+      try {
+        normalizedUrl = new URL(url).href
+      } catch {
+        // keep the original string for matching
+      }
+      const matched = allSources.find((s) => {
+        const candidate = getValidSourceUrl(s)
+        return candidate === url || candidate === normalizedUrl
+      })
       addRecent({
         url,
         name,
         lang: matched?.lang || '',
         nsfw: matched?.nsfw || 0,
-        pkg: matched?.pkg,
+        ...(matched?.pkg ? { pkg: matched.pkg } : {}),
+        ...(matched?.iconUrl ? { iconUrl: matched.iconUrl } : {}),
+        ...(matched?.emoji ? { emoji: matched.emoji } : {}),
       }).catch(() => {})
 
       // Decide proxy vs direct — fully resolve before touching the iframe
@@ -194,7 +211,7 @@ export default function Home() {
         setSourceStatus('error')
       }
     },
-    [addRecent, repos, settings.dnsProvider],
+    [addRecent, repos, settings.dnsProvider, settings.customSites],
   )
 
   const handleHome = useCallback(() => {
@@ -303,6 +320,29 @@ export default function Home() {
     setVaultOpen(true)
   }, [])
 
+  // ── My Sites (custom websites) ────────────────────────────────────────────
+  const openAddSite = useCallback(() => setSiteEditor({ site: null }), [])
+  const openEditSite = useCallback((site: CustomSite) => setSiteEditor({ site }), [])
+  const closeSiteEditor = useCallback(() => setSiteEditor(null), [])
+  const handleSaveCustomSites = useCallback(
+    async (next: CustomSite[]) => {
+      await saveSettings({ customSites: next })
+    },
+    [saveSettings],
+  )
+  const handleRemoveCustomSite = useCallback(
+    async (site: CustomSite) => {
+      const current = settings.customSites || []
+      await saveSettings({ customSites: current.filter((item) => item.id !== site.id) })
+    },
+    [saveSettings, settings.customSites],
+  )
+  const handleOpenMySites = useCallback(() => {
+    setSettingsOpen(false)
+    setVaultInitialTab('mysites')
+    setVaultOpen(true)
+  }, [])
+
   const openVault = useCallback(() => setVaultOpen(true), [])
   const closeVault = useCallback(() => setVaultOpen(false), [])
   const openSettings = useCallback(() => setSettingsOpen(true), [])
@@ -368,6 +408,9 @@ export default function Home() {
 
   const detailUrl = detail ? getValidSourceUrl(detail.source) || '' : ''
   const detailRecent = detail ? (settings.recents || []).find((entry) => entry.url === detailUrl) : undefined
+  const detailSite = detail?.origin === 'mysites'
+    ? findCustomSiteByUrl(settings.customSites, detailUrl)
+    : undefined
 
   return (
     <MotionConfig reducedMotion="user">
@@ -470,6 +513,8 @@ export default function Home() {
                 onOpenDetail={handleOpenDetail}
                 recents={settings.recents || []}
                 bookmarks={settings.bookmarks || []}
+                customSites={settings.customSites || []}
+                showNSFW={settings.showNSFW}
                 loading={loading}
                 onRefresh={refresh}
                 cloudStatus={status}
@@ -496,6 +541,7 @@ export default function Home() {
           onBookmark={handleBookmark}
           isBookmarked={isBookmarked}
           onRefresh={refresh}
+          onAddSite={openAddSite}
           authMode={authMode}
           perryId={perryId}
           uid={user?.uid || ''}
@@ -515,6 +561,7 @@ export default function Home() {
           onDeleteAccount={handleDeleteAccount}
           onChangePassword={changePassword}
           onCacheCleared={refresh}
+          onOpenMySites={handleOpenMySites}
         />
 
         <SourceDetailSheet
@@ -527,7 +574,23 @@ export default function Home() {
           onOpenEmbedded={handleOpenEmbedded}
           onBookmark={handleBookmark}
           isBookmarked={isBookmarked}
+          savedSite={detailSite}
+          onEditSite={openEditSite}
+          onRemoveSite={(site) => void handleRemoveCustomSite(site)}
         />
+
+        {siteEditor && (
+          <CustomSiteDialog
+            key={siteEditor.site?.id || 'new-site'}
+            site={siteEditor.site}
+            existing={settings.customSites || []}
+            onClose={closeSiteEditor}
+            onSave={async (next) => {
+              await handleSaveCustomSites(next)
+              closeSiteEditor()
+            }}
+          />
+        )}
       </div>
     </MotionConfig>
   )

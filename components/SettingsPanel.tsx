@@ -28,6 +28,8 @@ interface Props {
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<AuthResult>
   /** Called after the cache is wiped so the app can refetch fresh data. */
   onCacheCleared?: () => void | Promise<unknown>
+  /** Closes settings and opens the Vault on the “My Sites” tab. */
+  onOpenMySites: () => void
 }
 
 const mono = 'var(--font-mono), monospace'
@@ -151,6 +153,14 @@ const icons = {
       <polyline points="4.5 12.5 9.5 17.5 19.5 6.5" />
     </Icon>
   ),
+  sites: (
+    <Icon>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
+      <path d="M17 13.5v7M13.5 17h7" />
+    </Icon>
+  ),
 }
 
 function SectionLabel({ children }: { children: ReactNode }) {
@@ -216,6 +226,7 @@ export default function SettingsPanel({
   onDeleteAccount,
   onChangePassword,
   onCacheCleared,
+  onOpenMySites,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null)
   useDialog(open, onClose, panelRef)
@@ -234,6 +245,7 @@ export default function SettingsPanel({
   const [recentSearchCount, setRecentSearchCount] = useState(0)
   const historyTimer = useRef<number | null>(null)
   const recentsCount = settings.recents?.length || 0
+  const siteCount = settings.customSites?.length || 0
   const historyCount = recentsCount + recentSearchCount
   const recentsPart = recentsCount > 0 ? `${recentsCount} recent ${recentsCount === 1 ? 'source' : 'sources'}` : ''
   const searchesPart = recentSearchCount > 0 ? `${recentSearchCount} recent ${recentSearchCount === 1 ? 'search' : 'searches'}` : ''
@@ -431,6 +443,7 @@ export default function SettingsPanel({
       if (settings.bookmarks?.length) counts.push(`${settings.bookmarks.length} bookmarks`)
       if (settings.recents?.length) counts.push(`${settings.recents.length} recents`)
       if (settings.iptvFavorites?.length) counts.push(`${settings.iptvFavorites.length} IPTV favourites`)
+      if (settings.customSites?.length) counts.push(`${settings.customSites.length} My Sites`)
       setBackupMsg({
         kind: 'ok',
         text: counts.length ? `Backup downloaded (${counts.join(', ')}).` : 'Backup downloaded.',
@@ -457,8 +470,8 @@ export default function SettingsPanel({
         setBackupMsg({ kind: 'error', text: parsed.error })
         return
       }
-      // Union saved data (bookmarks / recents / IPTV favourites) with what is
-      // already here, while the imported file's preferences win.
+      // Union saved data (bookmarks / recents / My Sites / IPTV favourites)
+      // with what is already here, while the imported file's preferences win.
       const merged = mergeGuestSettings(settings, parsed.settings, { preferGuestPrefs: true })
       await onSave(merged)
       setBackupMsg({ kind: 'ok', text: 'Backup restored. Your settings are now up to date.' })
@@ -724,6 +737,34 @@ export default function SettingsPanel({
                     style={{ minWidth: 96 }}
                   />
                 </Row>
+                <button
+                  type="button"
+                  onClick={onOpenMySites}
+                  className="press-sm flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left outline-offset-[-2px]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/[0.06] bg-white/[0.04] text-white/60"
+                  >
+                    {icons.sites}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-medium leading-snug text-white/90">My Sites</span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
+                      {siteCount > 0
+                        ? `${siteCount} saved ${siteCount === 1 ? 'site' : 'sites'} · manage in the Vault`
+                        : 'Add your own websites to the Vault, Home and search'}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-[0.1em] text-white/50"
+                    style={{ fontFamily: mono }}
+                  >
+                    Manage
+                    {icons.chevron}
+                  </span>
+                </button>
               </Group>
 
               {/* Playback */}
@@ -878,7 +919,7 @@ export default function SettingsPanel({
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-medium leading-snug text-white/90">Export settings</span>
                     <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
-                      Download bookmarks, recents, IPTV favourites and preferences as a JSON file.
+                      Download bookmarks, recents, My Sites, IPTV favourites and preferences as a JSON file.
                     </span>
                   </span>
                   <span aria-hidden="true" className="shrink-0 text-white/35">{icons.chevron}</span>
@@ -900,7 +941,7 @@ export default function SettingsPanel({
                       {importing ? 'Importing…' : 'Import backup'}
                     </span>
                     <span className="mt-0.5 block text-[11.5px] leading-snug text-white/45">
-                      Restore a Perry Hub backup file. Bookmarks, recents and favourites are merged with what you already have.
+                      Restore a Perry Hub backup file. Bookmarks, recents, My Sites and favourites are merged with what you already have.
                     </span>
                   </span>
                   <span aria-hidden="true" className="shrink-0 text-white/35">{icons.chevron}</span>

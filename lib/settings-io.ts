@@ -5,10 +5,18 @@
 
 import type {
   BookmarkedSource,
+  CustomSite,
   RecentSource,
   UserSettings,
 } from './types.ts'
 import { ACCENT_OPTIONS, DNS_OPTIONS } from './types.ts'
+import { normalizeIconUrl } from './site-icon.ts'
+import {
+  MAX_CUSTOM_SITES,
+  MAX_CUSTOM_SITE_NAME,
+  normalizeCustomSiteUrl,
+  sanitizeSiteEmoji,
+} from './custom-sites.ts'
 
 export const SETTINGS_EXPORT_APP = 'perry-hub-settings'
 export const SETTINGS_EXPORT_VERSION = 1
@@ -31,6 +39,7 @@ export type SettingsPatch = Partial<
     | 'amoled'
     | 'iptvFavorites'
     | 'preferExternal'
+    | 'customSites'
   >
 >
 
@@ -94,6 +103,10 @@ function sanitizeBookmarks(input: unknown, now: string): BookmarkedSource[] | un
     }
     const pkg = normalizeText(item.pkg, 120)
     if (pkg) entry.pkg = pkg
+    const iconUrl = normalizeIconUrl(typeof item.iconUrl === 'string' ? item.iconUrl : null)
+    if (iconUrl) entry.iconUrl = iconUrl
+    const emoji = sanitizeSiteEmoji(item.emoji)
+    if (emoji) entry.emoji = emoji
     out.push(entry)
     if (out.length >= MAX_BOOKMARKS) break
   }
@@ -118,6 +131,10 @@ function sanitizeRecents(input: unknown, now: string): RecentSource[] | undefine
     }
     const pkg = normalizeText(item.pkg, 120)
     if (pkg) entry.pkg = pkg
+    const iconUrl = normalizeIconUrl(typeof item.iconUrl === 'string' ? item.iconUrl : null)
+    if (iconUrl) entry.iconUrl = iconUrl
+    const emoji = sanitizeSiteEmoji(item.emoji)
+    if (emoji) entry.emoji = emoji
     const note = normalizeText(item.note, MAX_NOTE_CHARS)
     if (note) entry.note = note
     const visits = typeof item.visits === 'number' && Number.isFinite(item.visits)
@@ -140,6 +157,62 @@ function sanitizeFavorites(input: unknown): string[] | undefined {
     seen.add(url)
     out.push(url)
     if (out.length >= MAX_FAVORITES) break
+  }
+  return out
+}
+
+function hostnameFallback(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '') || url
+  } catch {
+    return url
+  }
+}
+
+/** Deterministic id derived from a URL (FNV-1a), used when an id is missing/invalid. */
+function stableSiteId(url: string, used: Set<string>): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < url.length; i++) {
+    hash ^= url.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  const base = `s${(hash >>> 0).toString(36)}`
+  let id = base
+  let n = 1
+  while (used.has(id)) id = `${base}-${n++}`
+  used.add(id)
+  return id
+}
+
+function sanitizeCustomSites(input: unknown, now: string): CustomSite[] | undefined {
+  if (!Array.isArray(input)) return undefined
+  const seenUrls = new Set<string>()
+  const usedIds = new Set<string>()
+  const out: CustomSite[] = []
+  for (const item of input) {
+    if (!isRecord(item)) continue
+    const url = normalizeCustomSiteUrl(item.url)
+    if (!url || seenUrls.has(url)) continue
+    seenUrls.add(url)
+    const rawId = normalizeText(item.id, 64)
+    let id: string
+    if (/^[A-Za-z0-9_-]+$/.test(rawId) && !usedIds.has(rawId)) {
+      id = rawId
+      usedIds.add(id)
+    } else {
+      id = stableSiteId(url, usedIds)
+    }
+    const site: CustomSite = {
+      id,
+      name: normalizeText(item.name, MAX_CUSTOM_SITE_NAME) || hostnameFallback(url),
+      url,
+      addedAt: normalizeIsoDate(item.addedAt, now),
+    }
+    const emoji = sanitizeSiteEmoji(item.emoji)
+    if (emoji) site.emoji = emoji
+    if (normalizeNsfw(item.nsfw)) site.nsfw = true
+    out.push(site)
+    if (out.length >= MAX_CUSTOM_SITES) break
   }
   return out
 }
@@ -169,6 +242,8 @@ export function sanitizeSettingsPatch(input: unknown, now = new Date().toISOStri
   if (recents) patch.recents = recents
   const favorites = sanitizeFavorites(input.iptvFavorites)
   if (favorites) patch.iptvFavorites = favorites
+  const customSites = sanitizeCustomSites(input.customSites, now)
+  if (customSites) patch.customSites = customSites
 
   return patch
 }
@@ -234,6 +309,7 @@ export function hasMeaningfulGuestData(settings: UserSettings): boolean {
     (settings.bookmarks?.length || 0) > 0 ||
     (settings.recents?.length || 0) > 0 ||
     (settings.iptvFavorites?.length || 0) > 0 ||
+    (settings.customSites?.length || 0) > 0 ||
     settings.showNSFW === true ||
     settings.amoled === true ||
     settings.preferExternal === true ||
@@ -290,9 +366,26 @@ function mergeFavorites(existing: string[], guest: string[]): string[] {
   return out
 }
 
+function mergeCustomSites(existing: CustomSite[], guest: CustomSite[]): CustomSite[] {
+  const seen = new Set(existing.map((site) => site.url))
+  const usedIds = new Set(existing.map((site) => site.id))
+  const out = existing.slice()
+  for (const site of guest) {
+    if (seen.has(site.url)) continue
+    seen.add(site.url)
+    const next = usedIds.has(site.id)
+      ? { ...site, id: stableSiteId(site.url, usedIds) }
+      : site
+    usedIds.add(next.id)
+    out.push(next)
+    if (out.length >= MAX_CUSTOM_SITES) break
+  }
+  return out
+}
+
 /**
  * Merges a guest profile into an account profile.
- * Bookmarks, recents and IPTV favorites are unioned (no data is lost). When
+ * Bookmarks, recents, My Sites and IPTV favorites are unioned (no data is lost). When
  * `preferGuestPrefs` is true (new account / returning to guest) the guest's
  * appearance and preference choices win; otherwise the existing account's
  * preferences are kept.
@@ -307,6 +400,7 @@ export function mergeGuestSettings(
     bookmarks: mergeBookmarks(existing.bookmarks || [], guest.bookmarks || []),
     recents: mergeRecents(existing.recents || [], guest.recents || []),
     iptvFavorites: mergeFavorites(existing.iptvFavorites || [], guest.iptvFavorites || []),
+    customSites: mergeCustomSites(existing.customSites || [], guest.customSites || []),
   }
 
   if (options.preferGuestPrefs) {

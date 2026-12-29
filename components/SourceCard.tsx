@@ -1,5 +1,5 @@
 'use client'
-import { Source, Tab, TAB_META } from '@/lib/types'
+import { Source, VaultTab, TAB_META } from '@/lib/types'
 import { useState, useEffect, useRef, useCallback, memo } from 'react'
 import { checkSourceHealth, recheckSourceHealth, SourceHealthStatus } from '@/lib/source-health'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
@@ -9,11 +9,11 @@ import SourceIcon from './SourceIcon'
 interface Props {
   source: Source
   index: number
-  /** Repo section; repo cards probe health on scroll. Bookmarks pass no tab. */
-  tab?: Tab
+  /** Vault section; cards probe health on scroll. Bookmarks pass no tab. */
+  tab?: VaultTab
   variant?: 'grid' | 'list'
   /** Opens the source detail sheet. */
-  onOpen: (source: Source, tab?: Tab) => void
+  onOpen: (source: Source, tab?: VaultTab) => void
   onBookmark?: (source: Source) => void
   bookmarked?: boolean
   /** Bumped by the Vault's “Re-test all” button to force visible cards to re-check. */
@@ -139,6 +139,9 @@ function SourceCard({
   const startedRef = useRef(false)
   const epochRef = useRef(healthEpoch)
   const meta = tab ? TAB_META[tab] : null
+  // Only catalogue sections probe health through the proxy; bookmarks and
+  // user-added sites open directly anyway (no reachability badge needed).
+  const probeHealth = tab === 'manga' || tab === 'anime' || tab === 'alternative'
 
   const runCheck = useCallback(
     (force: boolean) => {
@@ -159,7 +162,7 @@ function SourceCard({
   // off-screen cards (opening a tab with 1k sources would otherwise issue
   // hundreds of upstream fetches at once).
   useEffect(() => {
-    if (!tab || startedRef.current) return
+    if (!probeHealth || startedRef.current) return
     const el = rootRef.current
     if (!el) return
 
@@ -175,7 +178,7 @@ function SourceCard({
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [tab, runCheck])
+  }, [probeHealth, runCheck])
 
   // “Re-test all”: cards already being tracked re-probe on every epoch bump.
   useEffect(() => {
@@ -200,6 +203,9 @@ function SourceCard({
         >
           <SourceIcon
             pkg={source.pkg}
+            iconUrl={source.iconUrl}
+            url={url === '#' ? undefined : url}
+            emoji={source.emoji}
             name={name}
             size={42}
             radius={12}
@@ -247,6 +253,9 @@ function SourceCard({
         <div className="flex items-start gap-3 pr-7">
           <SourceIcon
             pkg={source.pkg}
+            iconUrl={source.iconUrl}
+            url={url === '#' ? undefined : url}
+            emoji={source.emoji}
             name={name}
             size={44}
             radius={12}
@@ -267,7 +276,7 @@ function SourceCard({
             className="rounded-md border border-white/[0.06] bg-white/[0.05] px-2 py-0.5 text-[9.5px] uppercase tracking-[0.12em] text-white/60"
             style={{ fontFamily: mono }}
           >
-            {source.lang || 'N/A'}
+            {source.lang || (tab === 'mysites' ? 'Site' : 'N/A')}
           </span>
           {source.nsfw ? (
             <span

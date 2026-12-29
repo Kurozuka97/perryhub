@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   amoled: false,
   iptvFavorites: [],
   preferExternal: false,
+  customSites: [],
 }
 
 const MAX_RECENTS = 10
@@ -726,19 +727,23 @@ export function useFirebase() {
       const existing = settingsRef.current.bookmarks || []
       const isBookmarked = existing.some((b) => b.url === url)
 
-      const updated: BookmarkedSource[] = isBookmarked
-        ? existing.filter((b) => b.url !== url)
-        : [
-            ...existing,
-            {
-              url,
-              name,
-              lang: source.lang,
-              nsfw: source.nsfw,
-              pkg: source.pkg,
-              addedAt: new Date().toISOString(),
-            },
-          ]
+      let updated: BookmarkedSource[]
+      if (isBookmarked) {
+        updated = existing.filter((b) => b.url !== url)
+      } else {
+        // Only include optional fields when set — Firestore rejects `undefined`.
+        const entry: BookmarkedSource = {
+          url,
+          name,
+          lang: source.lang,
+          nsfw: source.nsfw,
+          addedAt: new Date().toISOString(),
+        }
+        if (source.pkg) entry.pkg = source.pkg
+        if (source.iconUrl) entry.iconUrl = source.iconUrl
+        if (source.emoji) entry.emoji = source.emoji
+        updated = [...existing, entry]
+      }
 
       await saveSettings({ bookmarks: updated })
     },
@@ -754,19 +759,32 @@ export function useFirebase() {
 
   // Add to recents — keeps a progress note and counts resumed visits.
   const addRecent = useCallback(
-    async (source: { url: string; name: string; lang: string; nsfw: number; pkg?: string }) => {
+    async (source: {
+      url: string
+      name: string
+      lang: string
+      nsfw: number
+      pkg?: string
+      iconUrl?: string
+      emoji?: string
+    }) => {
       const existing = settingsRef.current.recents || []
       const previous = existing.find((r) => r.url === source.url)
       const filtered = existing.filter((r) => r.url !== source.url)
-      const updated: RecentSource[] = [
-        {
-          ...source,
-          visitedAt: new Date().toISOString(),
-          visits: (previous?.visits || 1) + 1,
-          ...(previous?.note ? { note: previous.note } : {}),
-        },
-        ...filtered,
-      ].slice(0, MAX_RECENTS)
+      // Only include optional fields when set — Firestore rejects `undefined`.
+      const entry: RecentSource = {
+        url: source.url,
+        name: source.name,
+        lang: source.lang,
+        nsfw: source.nsfw,
+        visitedAt: new Date().toISOString(),
+        visits: (previous?.visits || 1) + 1,
+      }
+      if (source.pkg) entry.pkg = source.pkg
+      if (source.iconUrl) entry.iconUrl = source.iconUrl
+      if (source.emoji) entry.emoji = source.emoji
+      if (previous?.note) entry.note = previous.note
+      const updated: RecentSource[] = [entry, ...filtered].slice(0, MAX_RECENTS)
 
       await saveSettings({ recents: updated })
     },

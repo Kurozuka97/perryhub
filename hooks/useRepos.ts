@@ -2,11 +2,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Tab, Source, REPO_URLS, REPO_TABS } from '@/lib/types'
 import { normalizeSources } from '@/lib/source-utils'
+import { parseRepoPayload } from '@/lib/repo-parser'
 import { readCache, writeCache } from '@/lib/idb-cache'
 
 type RepoData = Record<Tab, Source[]>
 
-const CACHE_KEY = 'repos_cache_v1'
+// v2: Keiyoushi manifest parsing + per-source iconUrl support.
+const CACHE_KEY = 'repos_cache_v2'
 const CACHE_TTL = 1000 * 60 * 60 // 1 hour
 
 const EMPTY_REPOS: RepoData = { manga: [], anime: [], alternative: [] }
@@ -28,8 +30,9 @@ async function fetchDirect(): Promise<RepoData> {
           const res = await fetch(url)
           if (!res.ok) throw new Error(`HTTP ${res.status}`)
           const data = await res.json()
-          if (!Array.isArray(data)) throw new Error('Repo payload is not an array')
-          return data as Source[]
+          const sources = parseRepoPayload(data)
+          if (!sources) throw new Error('Unrecognised repo payload')
+          return sources
         }),
       )
       const merged = results

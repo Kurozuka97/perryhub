@@ -1,15 +1,17 @@
 'use client'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Image from 'next/image'
-
-/** Keiyoushi extension icon URL derived from an extension package id. */
-export function getSourceIconUrl(pkg?: string): string | null {
-  return pkg ? `https://raw.githubusercontent.com/keiyoushi/extensions/repo/icon/${pkg}.png` : null
-}
+import { getIconCandidates } from '@/lib/site-icon'
 
 interface Props {
   pkg?: string
   name: string
+  /** Icon URL from the repo manifest (highest priority after an explicit emoji). */
+  iconUrl?: string
+  /** Page URL of the source/site — used to derive favicon candidates. */
+  url?: string
+  /** User-chosen glyph for custom sites; replaces the auto favicon. */
+  emoji?: string
   size?: number
   radius?: number
   /** Tint for the fallback tile (CSS colour). Defaults to the UI accent. */
@@ -19,22 +21,53 @@ interface Props {
   className?: string
 }
 
+// Candidate URLs that already failed in this session — remembered so remounting
+// cards never re-request dead icons.
+const failedIconUrls = new Set<string>()
+const FAILED_ICON_LIMIT = 1500
+
+function markIconFailed(url: string) {
+  if (failedIconUrls.size >= FAILED_ICON_LIMIT) failedIconUrls.clear()
+  failedIconUrls.add(url)
+}
+
 /**
- * Extension icon with a lettered fallback tile. Tracks its own load failure
- * so a dead GitHub icon never leaves a broken-image glyph in the UI.
+ * Site/source icon with a full fallback chain:
+ * manifest iconUrl → package-derived icon → Google/DDG favicon → emoji or
+ * lettered tile. Tracks failures per candidate so a dead URL never leaves a
+ * broken-image glyph in the UI.
  */
 export default function SourceIcon({
   pkg,
   name,
+  iconUrl,
+  url,
+  emoji,
   size = 44,
   radius = 12,
   tint = 'rgb(var(--accent-rgb) / 0.14)',
   fg = 'var(--accent)',
   className = '',
 }: Props) {
-  const [failed, setFailed] = useState(false)
-  const iconUrl = getSourceIconUrl(pkg)
-  const showImage = !!iconUrl && !failed
+  const candidates = useMemo(
+    () => (emoji ? [] : getIconCandidates({ iconUrl, pkg, url })),
+    [emoji, iconUrl, pkg, url],
+  )
+  const candidateKey = `${emoji || ''}|${iconUrl || ''}|${pkg || ''}|${url || ''}`
+  const [cursor, setCursor] = useState<{ key: string; index: number }>({ key: candidateKey, index: 0 })
+
+  // Walk past candidates that already failed earlier in this session.
+  let index = cursor.key === candidateKey ? cursor.index : 0
+  while (index < candidates.length && failedIconUrls.has(candidates[index])) index++
+  const current = index < candidates.length ? candidates[index] : null
+  const showImage = !!current
+  const glyph = !showImage && emoji ? emoji : name.trim().charAt(0).toUpperCase() || '?'
+
+  const handleError = () => {
+    if (!current) return
+    markIconFailed(current)
+    setCursor({ key: candidateKey, index: index + 1 })
+  }
 
   return (
     <span
@@ -50,26 +83,27 @@ export default function SourceIcon({
     >
       {showImage ? (
         <Image
-          src={iconUrl}
+          key={current}
+          src={current}
           alt=""
           width={size}
           height={size}
           unoptimized
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={handleError}
           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
         />
       ) : (
         <span
           style={{
-            fontFamily: 'var(--font-display), sans-serif',
-            fontSize: Math.round(size * 0.46),
+            fontFamily: emoji ? undefined : 'var(--font-display), sans-serif',
+            fontSize: Math.round(size * (emoji ? 0.5 : 0.46)),
             lineHeight: 1,
-            color: fg,
+            color: emoji ? undefined : fg,
           }}
         >
-          {name.trim().charAt(0).toUpperCase() || '?'}
+          {glyph}
         </span>
       )}
     </span>

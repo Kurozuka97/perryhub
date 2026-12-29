@@ -11,7 +11,8 @@ import {
   sanitizeSettingsPatch,
   type SettingsPatch,
 } from '../lib/settings-io.ts'
-import type { RecentSource, UserSettings } from '../lib/types.ts'
+import { MAX_CUSTOM_SITES } from '../lib/custom-sites.ts'
+import type { CustomSite, RecentSource, UserSettings } from '../lib/types.ts'
 
 const NOW = '2026-01-02T03:04:05.000Z'
 
@@ -216,6 +217,126 @@ test('mergeGuestSettings unions data without losing either side', () => {
   assert.equal(guestWins.amoled, false)
   assert.equal(guestWins.showNSFW, true)
   assert.equal(guestWins.prefLang, 'JP')
+})
+
+test('sanitizeSettingsPatch normalizes customSites (url, dedupe, limit, emoji, id)', () => {
+  const patch = sanitizeSettingsPatch(
+    {
+      customSites: [
+        { id: 'site-ok_1', name: '  Reader  ', url: 'https://reader.example/', emoji: ' 📖 ', nsfw: true, addedAt: 'bad-date' },
+        { id: 'site-dup', name: 'Duplicate', url: 'https://reader.example', addedAt: NOW },
+        { id: 'bad id!', name: '', url: 'https://www.example.com/path', emoji: 'nope nope' },
+        { id: 'x-1', name: 'Local', url: 'http://localhost:3000' },
+        { id: 'x-2', name: 'Script', url: 'javascript:alert(1)' },
+        'not an object',
+        { id: 'x-3', name: 'Bare', url: 'mangadex.org' },
+      ],
+      bookmarks: [
+        {
+          url: 'https://example.com/a',
+          name: 'A',
+          lang: 'EN',
+          nsfw: 0,
+          addedAt: NOW,
+          iconUrl: 'https://cdn.example.com/i.png',
+          emoji: '🔖',
+        },
+        { url: 'https://example.com/b', name: 'B', lang: 'EN', nsfw: 0, iconUrl: 'http://bad.example/i.png', emoji: '' },
+      ],
+      recents: [
+        {
+          url: 'https://example.com/a',
+          name: 'A',
+          lang: 'EN',
+          nsfw: 0,
+          visitedAt: NOW,
+          iconUrl: 'https://cdn.example.com/i.png',
+          emoji: '🔖',
+        },
+      ],
+    },
+    NOW,
+  )
+
+  assert.ok(patch.customSites)
+  assert.equal(patch.customSites.length, 3)
+  assert.deepEqual(patch.customSites[0], {
+    id: 'site-ok_1',
+    name: 'Reader',
+    url: 'https://reader.example/',
+    addedAt: NOW,
+    emoji: '📖',
+    nsfw: true,
+  })
+  // Missing/invalid ids are replaced by a deterministic id derived from the URL.
+  assert.match(patch.customSites[1].id, /^s[0-9a-z]+$/)
+  assert.equal(patch.customSites[1].name, 'example.com')
+  assert.equal('emoji' in patch.customSites[1], false)
+  assert.equal('nsfw' in patch.customSites[1], false)
+  assert.equal(patch.customSites[2].url, 'https://mangadex.org/')
+
+  // The same invalid id maps to the same fallback id on a second pass.
+  const again = sanitizeSettingsPatch({ customSites: [{ id: 'bad id!', url: 'https://www.example.com/path' }] }, NOW)
+  assert.equal(again.customSites?.[0].id, patch.customSites[1].id)
+
+  assert.equal(patch.bookmarks?.[0].iconUrl, 'https://cdn.example.com/i.png')
+  assert.equal(patch.bookmarks?.[0].emoji, '🔖')
+  assert.equal('iconUrl' in (patch.bookmarks?.[1] || {}), false)
+  assert.equal('emoji' in (patch.bookmarks?.[1] || {}), false)
+  assert.equal(patch.recents?.[0].iconUrl, 'https://cdn.example.com/i.png')
+  assert.equal(patch.recents?.[0].emoji, '🔖')
+})
+
+test('sanitizeSettingsPatch caps customSites at the maximum', () => {
+  const many = Array.from({ length: MAX_CUSTOM_SITES + 5 }, (_, i) => ({
+    id: `site-${i}`,
+    name: `Site ${i}`,
+    url: `https://site${i}.example/`,
+  }))
+  const patch = sanitizeSettingsPatch({ customSites: many }, NOW)
+  assert.equal(patch.customSites?.length, MAX_CUSTOM_SITES)
+})
+
+test('customSites survive export/import round-trip', () => {
+  const site: CustomSite = {
+    id: 'site-1',
+    name: 'Reader',
+    url: 'https://reader.example/',
+    emoji: '📖',
+    nsfw: true,
+    addedAt: NOW,
+  }
+  const settings = baseSettings({ customSites: [site] })
+  const text = exportSettingsText(settings, new Date(NOW))
+  const parsed = parseSettingsFile(text)
+  assert.equal(parsed.ok, true)
+  if (!parsed.ok) return
+  assert.deepEqual(parsed.settings.customSites, [site])
+})
+
+test('hasMeaningfulGuestData and mergeGuestSettings include customSites', () => {
+  const site = (id: string, url: string): CustomSite => ({ id, name: id, url, addedAt: NOW })
+  assert.equal(hasMeaningfulGuestData(baseSettings({ customSites: [site('a', 'https://a.example/')] })), true)
+
+  const existing = baseSettings({
+    customSites: [site('a', 'https://a.example/'), site('shared', 'https://shared.example/')],
+  })
+  const merged = mergeGuestSettings(existing, {
+    customSites: [
+      site('dup-url', 'https://shared.example/'),
+      site('a', 'https://different-id-same-id.example/'), // colliding id gets re-keyed
+      site('b', 'https://b.example/'),
+    ],
+  })
+  assert.deepEqual(merged.customSites?.map((s) => s.url), [
+    'https://a.example/',
+    'https://shared.example/',
+    'https://different-id-same-id.example/',
+    'https://b.example/',
+  ])
+  const ids = merged.customSites?.map((s) => s.id) || []
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(ids[0], 'a')
 })
 
 test('mergeGuestSettings caps recents and keeps newest first', () => {
