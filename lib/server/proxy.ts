@@ -1,4 +1,3 @@
-import { DNS_OPTIONS } from '../types.ts'
 import { detectEmbeddedProxyIssue } from '../embed-detection.ts'
 import { isPrivateAddress } from '../net.ts'
 import {
@@ -22,12 +21,8 @@ const SCRIPTABLE_DOCUMENT_TYPES = new Set([
 const REQUEST_TIMEOUT_MS = 15_000
 const MAX_REDIRECT_HOPS = 5
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
-const DOH_CACHE_MAX_ENTRIES = 500
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-const ALLOWED_DOH_ENDPOINTS = new Set(
-  DNS_OPTIONS.map((option) => option.value).filter((value) => value !== 'none'),
-)
 
 // Proxied HTML runs in an opaque origin so it can never touch the app's
 // storage or APIs, while still being able to execute its own scripts.
@@ -35,42 +30,6 @@ export const PROXY_CSP_DOCUMENT =
   'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads'
 // Everything else (JSON, playlists, SVG, media) is served script-free.
 export const PROXY_CSP_STRICT = 'sandbox'
-
-// --- DoH resolver ---
-
-const DOH_CACHE = new Map<string, string>()
-
-function rememberDoh(key: string, ip: string): void {
-  if (DOH_CACHE.size >= DOH_CACHE_MAX_ENTRIES) {
-    const oldest = DOH_CACHE.keys().next().value
-    if (oldest !== undefined) DOH_CACHE.delete(oldest)
-  }
-  DOH_CACHE.set(key, ip)
-}
-
-async function resolveViaDoH(hostname: string, dohUrl: string): Promise<string | null> {
-  if (!ALLOWED_DOH_ENDPOINTS.has(dohUrl)) {
-    throw new ProxyRequestError(400, 'INVALID_DNS_PROVIDER', 'Unsupported DNS provider')
-  }
-
-  const cacheKey = `${dohUrl}|${hostname}`
-  if (DOH_CACHE.has(cacheKey)) return DOH_CACHE.get(cacheKey)!
-
-  try {
-    const url = `${dohUrl}?name=${encodeURIComponent(hostname)}&type=A`
-    const res = await fetch(url, {
-      headers: { Accept: 'application/dns-json' },
-      signal: AbortSignal.timeout(4000),
-    })
-    if (!res.ok) return null
-    const data = (await res.json()) as { Answer?: { type: number; data: string }[] }
-    const ip = data.Answer?.find((r) => r.type === 1)?.data ?? null
-    if (ip) rememberDoh(cacheKey, ip)
-    return ip
-  } catch {
-    return null
-  }
-}
 
 // --- Error class ---
 
@@ -104,8 +63,6 @@ interface ProxyOptions {
    * pass through so health checks keep working for arbitrary stream hosts.
    */
   documentAllowlist?: Set<string>
-  /** Must be one of DNS_OPTIONS; validated before use. */
-  dnsProvider?: string
   /** Optional per-hop DNS validation hook (used by the route for SSRF defence). */
   dnsLookup?: (hostname: string) => Promise<string[]>
   /** Aborted when the client disconnects — cancels the upstream fetch. */
@@ -600,25 +557,7 @@ async function fetchFollowingRedirects(
   for (let hop = 0; ; hop++) {
     await validateTarget(currentUrl, options)
 
-    // Optional DoH pinning — the resolved address must itself be public.
-    let fetchTarget: URL | string = currentUrl
-    if (options.dnsProvider) {
-      const ip = await resolveViaDoH(currentUrl.hostname, options.dnsProvider)
-      if (ip) {
-        if (isPrivateAddress(ip)) {
-          throw new ProxyRequestError(
-            403,
-            'PRIVATE_HOST_BLOCKED',
-            'DNS resolution returned a private/reserved address',
-          )
-        }
-        const resolved = new URL(currentUrl.toString())
-        resolved.hostname = ip
-        fetchTarget = resolved
-      }
-    }
-
-    const response = await fetchImpl(fetchTarget, {
+    const response = await fetchImpl(currentUrl, {
       redirect: 'manual',
       signal,
       headers: {
@@ -669,9 +608,6 @@ export async function fetchProxyPayload(
 ): Promise<ProxyPayload> {
   const initial = parseProxyTarget(rawUrl)
   assertHostAllowed(initial, options.allowedHosts)
-  if (options.dnsProvider && !ALLOWED_DOH_ENDPOINTS.has(options.dnsProvider)) {
-    throw new ProxyRequestError(400, 'INVALID_DNS_PROVIDER', 'Unsupported DNS provider')
-  }
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)

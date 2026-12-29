@@ -20,7 +20,6 @@ function baseSettings(overrides: Partial<UserSettings> = {}): UserSettings {
   return {
     showNSFW: false,
     prefLang: 'all',
-    dnsProvider: 'none',
     bookmarks: [],
     recents: [],
     accent: 'teal',
@@ -38,7 +37,6 @@ test('sanitizeSettingsPatch keeps valid fields and drops unknown ones', () => {
       amoled: true,
       preferExternal: true,
       accent: 'violet',
-      dnsProvider: 'https://dns.google/resolve',
       prefLang: 'EN',
       updatedAt: '2000-01-01T00:00:00.000Z',
       hacker: 'nope',
@@ -50,15 +48,32 @@ test('sanitizeSettingsPatch keeps valid fields and drops unknown ones', () => {
     amoled: true,
     preferExternal: true,
     accent: 'violet',
-    dnsProvider: 'https://dns.google/resolve',
     prefLang: 'EN',
   })
   assert.equal('updatedAt' in patch, false)
 })
 
-test('sanitizeSettingsPatch rejects invalid accent, dns and language values', () => {
+test('drops legacy dnsProvider values from stored settings and backups', () => {
   const patch = sanitizeSettingsPatch(
-    { accent: 'pink', dnsProvider: 'https://evil.example/dns', prefLang: 'en us!' },
+    { accent: 'violet', dnsProvider: 'https://dns.google/resolve', prefLang: 'EN' },
+    NOW,
+  )
+  assert.deepEqual(patch, { accent: 'violet', prefLang: 'EN' })
+
+  const parsed = parseSettingsFile(
+    JSON.stringify({
+      app: SETTINGS_EXPORT_APP,
+      version: SETTINGS_EXPORT_VERSION,
+      settings: { accent: 'violet', dnsProvider: 'https://dns.google/resolve' },
+    }),
+  )
+  assert.equal(parsed.ok, true)
+  if (parsed.ok) assert.equal('dnsProvider' in parsed.settings, false)
+})
+
+test('sanitizeSettingsPatch rejects invalid accent and language values', () => {
+  const patch = sanitizeSettingsPatch(
+    { accent: 'pink', prefLang: 'en us!' },
     NOW,
   )
   assert.deepEqual(patch, {})
@@ -154,7 +169,7 @@ test('parseSettingsFile rejects bad input with helpful errors', () => {
 
 test('hasMeaningfulGuestData ignores untouched defaults', () => {
   assert.equal(hasMeaningfulGuestData(baseSettings()), false)
-  assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'teal', prefLang: 'all', dnsProvider: 'none' })), false)
+  assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'teal', prefLang: 'all' })), false)
   assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'orange' })), true)
   assert.equal(hasMeaningfulGuestData(baseSettings({ amoled: true })), true)
   assert.equal(

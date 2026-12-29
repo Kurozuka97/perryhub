@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { lookup } from 'node:dns/promises'
-import { DNS_OPTIONS } from '@/lib/types'
 import {
   PROXY_CSP_STRICT,
   ProxyRequestError,
@@ -11,8 +10,6 @@ import { getAllowedProxyHosts } from '@/lib/server/source-registry'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
-
-const ALLOWED_DNS_PROVIDERS = new Set(DNS_OPTIONS.map((option) => option.value))
 
 // Best-effort in-memory rate limiting (per serverless instance).
 // Mobile carriers put many users behind one CGNAT IP, so the budget is
@@ -91,18 +88,11 @@ function errorResponse(error: ProxyRequestError): NextResponse {
 
 export async function GET(req: NextRequest) {
   const url = req.nextUrl.searchParams.get('url')
-  const dnsProvider = req.nextUrl.searchParams.get('dns') || undefined
 
   const isProbe = req.nextUrl.searchParams.get('check') === '1'
   if (!allowRequest(`${isProbe ? 'probe' : 'page'}:${clientKey(req)}`, isProbe ? RATE_MAX_PROBES : RATE_MAX_REQUESTS)) {
     return errorResponse(
       new ProxyRequestError(429, 'RATE_LIMITED', 'Too many proxy requests. Try again shortly.'),
-    )
-  }
-
-  if (dnsProvider && !ALLOWED_DNS_PROVIDERS.has(dnsProvider)) {
-    return errorResponse(
-      new ProxyRequestError(400, 'INVALID_DNS_PROVIDER', 'Unsupported DNS provider'),
     )
   }
 
@@ -114,7 +104,6 @@ export async function GET(req: NextRequest) {
     const documentAllowlist = await getAllowedProxyHosts().catch(() => undefined)
 
     const payload = await fetchProxyPayload(url || '', fetch, {
-      dnsProvider: dnsProvider === 'none' ? undefined : dnsProvider,
       documentAllowlist,
       dnsLookup,
       signal: req.signal,

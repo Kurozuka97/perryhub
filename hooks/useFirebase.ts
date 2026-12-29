@@ -26,7 +26,6 @@ import {
 const DEFAULT_SETTINGS: UserSettings = {
   showNSFW: false,
   prefLang: 'all',
-  dnsProvider: 'none',
   bookmarks: [],
   recents: [],
   accent: 'teal',

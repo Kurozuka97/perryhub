@@ -31,12 +31,6 @@ type SourceStatus = 'idle' | 'loading' | 'live' | 'error'
 const mono = 'var(--font-mono), monospace'
 const display = 'var(--font-display), sans-serif'
 
-function dnsQuery(dnsProvider: string): string {
-  return dnsProvider && dnsProvider !== 'none'
-    ? `&dns=${encodeURIComponent(dnsProvider)}`
-    : ''
-}
-
 export default function Home() {
   const {
     user, settings, saveSettings, status,
@@ -165,7 +159,7 @@ export default function Home() {
           let errorMessage = ''
           try {
             const res = await fetch(
-              `/api/proxy?url=${encodeURIComponent(url)}${dnsQuery(settings.dnsProvider)}`,
+              `/api/proxy?url=${encodeURIComponent(url)}`,
               { signal: controller.signal },
             )
             errorCode = res.headers.get('x-proxy-error-code') || ''
@@ -204,14 +198,14 @@ export default function Home() {
           ? 'about:blank'
           : direct
             ? url
-            : `/api/proxy?url=${encodeURIComponent(url)}${dnsQuery(settings.dnsProvider)}`,
+            : `/api/proxy?url=${encodeURIComponent(url)}`,
       )
       if (embedMessage) {
         setEmbedIssue(embedMessage)
         setSourceStatus('error')
       }
     },
-    [addRecent, repos, settings.dnsProvider, settings.customSites],
+    [addRecent, repos, settings.customSites],
   )
 
   const handleHome = useCallback(() => {

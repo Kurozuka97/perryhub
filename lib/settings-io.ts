@@ -9,7 +9,7 @@ import type {
   RecentSource,
   UserSettings,
 } from './types.ts'
-import { ACCENT_OPTIONS, DNS_OPTIONS } from './types.ts'
+import { ACCENT_OPTIONS } from './types.ts'
 import { normalizeIconUrl } from './site-icon.ts'
 import {
   MAX_CUSTOM_SITES,
@@ -32,7 +32,6 @@ export type SettingsPatch = Partial<
     UserSettings,
     | 'showNSFW'
     | 'prefLang'
-    | 'dnsProvider'
     | 'bookmarks'
     | 'recents'
     | 'accent'
@@ -48,7 +47,6 @@ export type ParseSettingsResult =
   | { ok: false; error: string }
 
 const ACCENT_IDS = new Set<string>(ACCENT_OPTIONS.map((option) => option.id))
-const DNS_VALUES = new Set<string>(DNS_OPTIONS.map((option) => option.value))
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -228,9 +226,6 @@ export function sanitizeSettingsPatch(input: unknown, now = new Date().toISOStri
   if (typeof input.accent === 'string' && ACCENT_IDS.has(input.accent)) {
     patch.accent = input.accent as UserSettings['accent']
   }
-  if (typeof input.dnsProvider === 'string' && DNS_VALUES.has(input.dnsProvider)) {
-    patch.dnsProvider = input.dnsProvider
-  }
   if (typeof input.prefLang === 'string') {
     const lang = input.prefLang.trim()
     if (lang && lang.length <= 24 && /^[a-zA-Z0-9_-]+$/.test(lang)) patch.prefLang = lang
@@ -314,8 +309,7 @@ export function hasMeaningfulGuestData(settings: UserSettings): boolean {
     settings.amoled === true ||
     settings.preferExternal === true ||
     (!!settings.accent && settings.accent !== 'teal') ||
-    (!!settings.prefLang && settings.prefLang !== 'all') ||
-    (!!settings.dnsProvider && settings.dnsProvider !== 'none')
+    (!!settings.prefLang && settings.prefLang !== 'all')
   )
 }
 
@@ -408,7 +402,6 @@ export function mergeGuestSettings(
     if (typeof guest.amoled === 'boolean') next.amoled = guest.amoled
     if (typeof guest.preferExternal === 'boolean') next.preferExternal = guest.preferExternal
     if (guest.accent && ACCENT_IDS.has(guest.accent)) next.accent = guest.accent
-    if (guest.dnsProvider && DNS_VALUES.has(guest.dnsProvider)) next.dnsProvider = guest.dnsProvider
     if (guest.prefLang) next.prefLang = guest.prefLang
   }
 

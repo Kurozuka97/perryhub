@@ -64,7 +64,6 @@ export const ACCENT_OPTIONS: { id: AccentId; label: string; color: string }[] = 
 export interface UserSettings {
   showNSFW: boolean
   prefLang: string
-  dnsProvider: string
   bookmarks: BookmarkedSource[]
   recents: RecentSource[]
   /** UI chrome accent (buttons, highlights). Per-section colors stay fixed. */
@@ -97,19 +96,6 @@ export const REPO_TABS: Tab[] = ['manga', 'anime', 'alternative']
 export const VAULT_TABS: VaultTab[] = ['manga', 'anime', 'alternative', 'mysites', 'iptv', 'bookmarks']
 
 export const QUICK_ACCESS_TABS: VaultTab[] = ['manga', 'anime', 'alternative', 'iptv']
-
-export const DNS_OPTIONS = [
-  { label: 'Direct', value: 'none' },
-  { label: 'Google', value: 'https://dns.google/resolve' },
-  { label: 'Cloudflare', value: 'https://cloudflare-dns.com/dns-query' },
-  { label: 'Quad9', value: 'https://dns.quad9.net/dns-query' },
-  { label: 'Mullvad', value: 'https://doh.mullvad.net/dns-query' },
-  { label: 'AdGuard', value: 'https://dns.adguard-dns.com/dns-query' },
-  { label: 'NextDNS', value: 'https://dns.nextdns.io' },
-  { label: 'Control D', value: 'https://doh.controld.com/freedns' },
-  { label: 'OpenDNS', value: 'https://doh.opendns.com/dns-query' },
-  { label: 'AliDNS', value: 'https://dns.alidns.com/resolve' },
-]
 
 export const REPO_URLS: Record<Tab, string[]> = {
   manga: [

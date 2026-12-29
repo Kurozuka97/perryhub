@@ -126,17 +126,18 @@ test('renderProxyErrorPage escapes html in every dynamic field', () => {
   assert.match(html, /&lt;img src=x/)
 })
 
-test('fetchProxyPayload rejects dns providers outside the DoH allowlist', async () => {
-  const fetchMock: typeof fetch = async () => htmlResponse()
+test('dnsLookup resolution does not rewrite the upstream hostname', async () => {
+  let requested = ''
+  const fetchMock: typeof fetch = async (input) => {
+    requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    return htmlResponse()
+  }
 
-  await assert.rejects(
-    () =>
-      fetchProxyPayload('https://reader.example/', fetchMock, {
-        dnsProvider: 'https://evil.example/dns-query',
-      }),
-    (error: unknown) =>
-      error instanceof ProxyRequestError && error.code === 'INVALID_DNS_PROVIDER',
-  )
+  await fetchProxyPayload('https://reader.example/', fetchMock, {
+    dnsLookup: async () => ['93.184.216.34'],
+  })
+
+  assert.equal(requested, 'https://reader.example/')
 })
 
 test('dnsLookup hook blocks hostnames that resolve to private addresses', async () => {

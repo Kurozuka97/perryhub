@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { UserSettings, DNS_OPTIONS, ACCENT_OPTIONS } from '@/lib/types'
+import { UserSettings, ACCENT_OPTIONS } from '@/lib/types'
 import { clearAppCache } from '@/lib/idb-cache'
 import { exportSettingsText, mergeGuestSettings, parseSettingsFile } from '@/lib/settings-io'
 import { clearRecentSearches, loadRecentSearches } from '@/lib/search-history'
@@ -362,7 +362,6 @@ export default function SettingsPanel({
   const statusLabel = status === 'online' ? 'Synced' : status === 'error' ? 'Sync error' : 'Connecting…'
 
   const accent = settings.accent || 'teal'
-  const dnsLabel = DNS_OPTIONS.find((option) => option.value === settings.dnsProvider)?.label || 'Direct'
 
   const langOptions = useMemo(
     () => [
@@ -778,20 +777,7 @@ export default function SettingsPanel({
               </Group>
 
               {/* Network */}
-              <Group label="Network & DNS">
-                <Row
-                  icon={icons.globe}
-                  label="DNS provider"
-                  description="Used when embedded sites are routed through the proxy"
-                >
-                  <Picker
-                    value={settings.dnsProvider}
-                    options={DNS_OPTIONS}
-                    onChange={(value) => onSave({ dnsProvider: value })}
-                    ariaLabel="DNS provider"
-                    style={{ minWidth: 104 }}
-                  />
-                </Row>
+              <Group label="Network">
                 <Row icon={icons.shield} label="Cloud sync" description={uid ? `Account ID · ${uid.substring(0, 10)}…` : 'Connecting to your profile'}>
                   <span
                     className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9.5px] uppercase tracking-[0.1em]"

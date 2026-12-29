@@ -94,7 +94,7 @@ CI runs the same checks plus the production build on every push (`.github/workfl
 
 All embedded content is served through `GET /api/proxy` (`lib/server/proxy.ts`), which enforces:
 
-- **SSRF protection** — private/loopback/link-local/reserved addresses are blocked in every notation (IPv4 abbreviations, hex/octal, IPv6, IPv4-mapped, 6to4), both before the request and after every redirect; optional DoH resolution (`dnsProvider`) must return public addresses; a `dnsLookup` hook re-verifies each hop.
+- **SSRF protection** — private/loopback/link-local/reserved addresses are blocked in every notation (IPv4 abbreviations, hex/octal, IPv6, IPv4-mapped, 6to4), both before the request and after every redirect; a `dnsLookup` hook re-verifies that every hop resolves only to public addresses.
 - **Redirect budget** — manual redirect following with a hop cap and per-hop re-validation.
 - **Response limits** — 8MB body cap and upstream request timeout.
 - **Sandboxing** — proxied HTML is delivered with a `sandbox` CSP (no `allow-same-origin`), so upstream scripts can never read Perry Hub state. Non-HTML responses get a strict `sandbox` header.
