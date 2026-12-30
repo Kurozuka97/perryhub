@@ -1,5 +1,7 @@
 import { REPO_URLS } from '../types.ts'
 import { getValidSourceUrl } from '../source-utils.ts'
+import { parseRepoPayload } from '../repo-parser.ts'
+import { MAX_REPO_BYTES, MAX_REPO_SOURCES, readUpstreamText } from './upstream-body.ts'
 
 interface SourceEntry {
   baseUrl?: string
@@ -14,6 +16,7 @@ let cacheExpiresAt = 0
 // Keep the last known good hosts so a temporary registry fetch failure
 // doesn't suddenly deny all traffic.
 let lastGoodHosts: Set<string> | null = null
+let inFlight: Promise<Set<string>> | null = null
 
 export function expandAllowedHostVariants(hostname: string): Set<string> {
   const normalized = hostname.toLowerCase()
@@ -63,7 +66,11 @@ export async function getAllowedProxyHosts(fetchImpl: typeof fetch = fetch): Pro
   if (cachedHosts && now < cacheExpiresAt) {
     return cachedHosts
   }
+  inFlight ??= refreshAllowedProxyHosts(fetchImpl, now).finally(() => { inFlight = null })
+  return inFlight
+}
 
+async function refreshAllowedProxyHosts(fetchImpl: typeof fetch, now: number): Promise<Set<string>> {
   try {
     // Fetch all repo URLs in parallel — each one is independent; partial
     // failures are OK. (Sequential fetching could exceed the serverless
@@ -76,8 +83,9 @@ export async function getAllowedProxyHosts(fetchImpl: typeof fetch = fetch): Pro
           signal: AbortSignal.timeout(4_000),
         })
         if (!response.ok) return [] as SourceEntry[]
-        const data = await response.json()
-        return Array.isArray(data) ? (data as SourceEntry[]) : ([] as SourceEntry[])
+        const data: unknown = JSON.parse(await readUpstreamText(response, MAX_REPO_BYTES))
+        return (parseRepoPayload(data) || []).filter((entry) => entry && typeof entry === 'object')
+          .slice(0, MAX_REPO_SOURCES)
       }),
     )
 

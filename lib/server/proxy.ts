@@ -10,14 +10,6 @@ export { isPrivateAddress } from '../net.ts'
 export { buildProxyRuntimeScript } from './proxy-runtime.ts'
 
 const HTML_CONTENT_TYPES = new Set(['text/html', 'application/xhtml+xml'])
-// Content types browsers will execute script from when navigated to directly.
-const SCRIPTABLE_DOCUMENT_TYPES = new Set([
-  'text/html',
-  'application/xhtml+xml',
-  'image/svg+xml',
-  'application/xml',
-  'text/xml',
-])
 const REQUEST_TIMEOUT_MS = 15_000
 const MAX_REDIRECT_HOPS = 5
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
@@ -57,12 +49,6 @@ export interface ProxyPayload {
 interface ProxyOptions {
   /** Enforced before the request is made (strict allowlist mode). */
   allowedHosts?: Set<string>
-  /**
-   * When set, document responses (html/xhtml/svg/xml) are only served if the
-   * final host is in this set. Non-document responses (json, m3u8, media)
-   * pass through so health checks keep working for arbitrary stream hosts.
-   */
-  documentAllowlist?: Set<string>
   /** Optional per-hop DNS validation hook (used by the route for SSRF defence). */
   dnsLookup?: (hostname: string) => Promise<string[]>
   /** Aborted when the client disconnects — cancels the upstream fetch. */
@@ -105,7 +91,7 @@ export function parseProxyTarget(rawUrl: string): URL {
 }
 
 function assertHostAllowed(target: URL, allowedHosts?: Set<string>): void {
-  if (!allowedHosts || allowedHosts.size === 0) {
+  if (!allowedHosts) {
     return
   }
 
@@ -168,9 +154,10 @@ async function validateTarget(
         : 'Private hosts are not allowed',
     )
   }
-  if (options.allowedHosts && options.allowedHosts.size > 0) {
-    assertHostAllowed(target, options.allowedHosts)
+  if (target.username || target.password) {
+    throw new ProxyRequestError(400, 'INVALID_URL', 'Credentials in URL are not allowed')
   }
+  assertHostAllowed(target, options.allowedHosts)
   await assertResolvedAddressesPublic(target.hostname, options.dnsLookup)
 }
 
@@ -179,11 +166,6 @@ async function validateTarget(
 export function isHtmlContentType(contentType: string): boolean {
   const normalized = contentType.toLowerCase().split(';')[0].trim()
   return HTML_CONTENT_TYPES.has(normalized)
-}
-
-function isScriptableDocument(contentType: string): boolean {
-  const normalized = contentType.toLowerCase().split(';')[0].trim()
-  return SCRIPTABLE_DOCUMENT_TYPES.has(normalized)
 }
 
 function escapeHtml(value: string): string {
@@ -465,6 +447,9 @@ export function mapProxyError(error: unknown): ProxyRequestError {
   const causeCode =
     typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : ''
 
+  if (causeCode === 'PRIVATE_HOST_BLOCKED') {
+    return new ProxyRequestError(403, 'PRIVATE_HOST_BLOCKED', 'Hostname resolves to a private/reserved address')
+  }
   if (causeCode === 'ENOTFOUND' || causeCode === 'EAI_AGAIN') {
     return new ProxyRequestError(502, 'UPSTREAM_DNS_ERROR', 'Source hostname could not be resolved')
   }
@@ -626,6 +611,7 @@ export async function fetchProxyPayload(
     )
 
     const contentType = response.headers.get('content-type') || 'text/plain; charset=utf-8'
+    if (options.checkOnly) await response.body?.cancel().catch(() => {})
     const body = options.checkOnly ? '' : await readTextWithLimit(response, MAX_RESPONSE_BYTES)
 
     const failure = classifyUpstreamFailure(response.status, contentType, body)
@@ -633,26 +619,17 @@ export async function fetchProxyPayload(
       throw failure
     }
 
-    if (!options.checkOnly && isScriptableDocument(contentType)) {
-      // Defense in depth: document bodies are only served for known sources.
-      // When no allowlist could be built (registry outage) we fail open —
-      // the CSP sandbox below still isolates the content from the app.
-      if (options.documentAllowlist && options.documentAllowlist.size > 0) {
-        assertHostAllowed(finalUrl, options.documentAllowlist)
-      }
-
-      if (isHtmlContentType(contentType)) {
-        const embedIssue = detectEmbeddedProxyIssue(
-          extractDocumentTitle(body),
-          extractVisibleText(body),
-        )
-        if (embedIssue) {
-          throw new ProxyRequestError(404, 'UPSTREAM_EMBED_UNSUPPORTED', embedIssue)
-        }
+    if (!options.checkOnly && isHtmlContentType(contentType)) {
+      const embedIssue = detectEmbeddedProxyIssue(
+        extractDocumentTitle(body),
+        extractVisibleText(body),
+      )
+      if (embedIssue) {
+        throw new ProxyRequestError(404, 'UPSTREAM_EMBED_UNSUPPORTED', embedIssue)
       }
     }
 
-    const normalizedBody = isHtmlContentType(contentType)
+    const normalizedBody = !options.checkOnly && isHtmlContentType(contentType)
       ? injectProxyDocument(body, finalUrl)
       : body
 

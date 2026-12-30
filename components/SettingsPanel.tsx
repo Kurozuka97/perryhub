@@ -39,7 +39,7 @@ interface Props {
   open: boolean
   onClose: () => void
   settings: UserSettings
-  onSave: (updates: Partial<UserSettings>) => void
+  onSave: (updates: Partial<UserSettings>) => Promise<boolean>
   langs: string[]
   uid: string
   status: 'connecting' | 'online' | 'error'
@@ -283,7 +283,10 @@ export default function SettingsPanel({
     try {
       clearRecentSearches()
       setRecentSearchCount(0)
-      await onSave({ recents: [] })
+      if (!(await onSave({ recents: [] }))) {
+        setHistoryState('idle')
+        return
+      }
       setHistoryState('done')
       historyTimer.current = window.setTimeout(() => setHistoryState('idle'), 2400)
     } catch {
@@ -407,7 +410,10 @@ export default function SettingsPanel({
       // Union saved data (bookmarks / recents / My Sites / IPTV favourites)
       // with what is already here, while the imported file's preferences win.
       const merged = mergeGuestSettings(settings, parsed.settings, { preferGuestPrefs: true })
-      await onSave(merged)
+      if (!(await onSave(merged))) {
+        setBackupMsg({ kind: 'error', text: 'Could not save the restored settings — try again.' })
+        return
+      }
       setBackupMsg({ kind: 'ok', text: 'Backup restored. Your settings are now up to date.' })
     } catch {
       setBackupMsg({ kind: 'error', text: 'Could not read that file — try again.' })
@@ -540,17 +546,20 @@ export default function SettingsPanel({
                   style={{ background: 'rgb(var(--accent-rgb) / 0.2)' }}
                 />
                 <div className="relative flex items-center gap-4">
-                  <span className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAvatarOpen(true)}
+                    aria-label="Change profile icon"
+                    className="press relative inline-flex shrink-0 rounded-[16px]"
+                  >
                     <UserAvatar avatar={settings.avatar} isUser={isUser} size={52} shape="tile" />
-                    <button
-                      type="button"
-                      onClick={() => setAvatarOpen(true)}
-                      aria-label="Change profile icon"
-                      className="press absolute -bottom-1 -right-1 flex h-[26px] w-[26px] items-center justify-center rounded-full border border-white/[0.12] bg-[var(--surface-solid)] text-white/70 shadow-tv-sm hover:text-white"
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-1 -right-1 flex h-[26px] w-[26px] items-center justify-center rounded-full border border-white/[0.12] bg-[var(--surface-solid)] text-white/70 shadow-tv-sm"
                     >
                       <Icon icon={Pencil} size="xs" />
-                    </button>
-                  </span>
+                    </span>
+                  </button>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[19px] font-semibold leading-tight tracking-[-0.02em] text-[#F5F5F7]">
                       {isUser ? perryId : 'Guest'}

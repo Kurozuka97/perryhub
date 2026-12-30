@@ -255,12 +255,12 @@ export default function Home() {
   }, [iframeSrc, embedIssue])
 
   // Proxied frames run in an opaque origin, so their postMessages arrive with
-  // event.origin === "null" — validate message shape only, only while a
-  // proxied frame is loaded, and never render message content.
+  // event.origin === "null" — also require the active iframe as the sender.
   useEffect(() => {
     if (!iframeSrc.startsWith('/api/proxy')) return
 
     const onProxyMessage = (event: MessageEvent) => {
+      if (event.origin !== 'null' || event.source !== iframeRef.current?.contentWindow) return
       const data = event.data
       if (!data || typeof data !== 'object' || data.source !== 'perry-proxy') return
       if (data.type === 'embed-refused') {

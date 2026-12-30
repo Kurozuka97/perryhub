@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { lookup } from 'node:dns/promises'
+import { Agent } from 'undici'
 import {
   PROXY_CSP_STRICT,
   ProxyRequestError,
   fetchProxyPayload,
+  isPrivateAddress,
+  parseProxyTarget,
   renderProxyErrorPage,
 } from '@/lib/server/proxy'
 import { getAllowedProxyHosts } from '@/lib/server/source-registry'
@@ -46,12 +49,6 @@ function pruneBuckets(now: number): void {
     const oldest = rateBuckets.keys().next().value
     if (oldest !== undefined) rateBuckets.delete(oldest)
   }
-}
-
-/** Per-hop DNS validation — every resolved address must be public. */
-async function dnsLookup(hostname: string): Promise<string[]> {
-  const results = await lookup(hostname, { all: true, verbatim: true })
-  return results.map((entry) => entry.address)
 }
 
 function clientKey(req: NextRequest): string {
@@ -97,18 +94,39 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const checkOnly = req.nextUrl.searchParams.get('check') === '1'
-
-    // Document bodies are only served for hosts discovered in our source
-    // registries; playlists/JSON pass through so stream checks keep working.
-    const documentAllowlist = await getAllowedProxyHosts().catch(() => undefined)
-
-    const payload = await fetchProxyPayload(url || '', fetch, {
-      documentAllowlist,
-      dnsLookup,
-      signal: req.signal,
-      checkOnly,
+    const target = parseProxyTarget(url || '')
+    const allowedHosts = await getAllowedProxyHosts().catch(() => {
+      throw new ProxyRequestError(503, 'SOURCE_REGISTRY_UNAVAILABLE', 'Source list is temporarily unavailable')
     })
+    const dispatcher = new Agent({
+      connect: {
+        // Give the socket only the addresses we checked, while preserving
+        // the original hostname for HTTP Host and TLS verification.
+        lookup(hostname, options, callback) {
+          void lookup(hostname, { ...options, all: true }).then((addresses) => {
+            if (!addresses.length) {
+              callback(Object.assign(new Error('No upstream addresses'), { code: 'ENOTFOUND' }), '')
+            } else if (addresses.some(({ address }) => isPrivateAddress(address))) {
+              callback(Object.assign(new Error('Non-public upstream address'), { code: 'PRIVATE_HOST_BLOCKED' }), '')
+            } else if (options.all) {
+              callback(null, addresses)
+            } else {
+              const { address, family } = addresses[0]
+              callback(null, address, family)
+            }
+          }, (error: NodeJS.ErrnoException) => callback(error, ''))
+        },
+      },
+    })
+    const upstreamFetch: typeof fetch = (input, init) => {
+      const options = { ...init, cache: 'no-store' as const, dispatcher }
+      return fetch(input, options)
+    }
+    const payload = await fetchProxyPayload(target.href, upstreamFetch, {
+      allowedHosts,
+      signal: req.signal,
+      checkOnly: isProbe,
+    }).finally(() => dispatcher.destroy().catch(() => {}))
 
     return new NextResponse(payload.body, {
       status: payload.status,

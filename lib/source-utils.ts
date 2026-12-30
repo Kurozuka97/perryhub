@@ -18,7 +18,7 @@ interface SourceUrlCandidate {
 }
 
 function extractUrlCandidates(rawUrl?: string): string[] {
-  if (!rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl) {
     return []
   }
 
@@ -30,7 +30,9 @@ function extractUrlCandidates(rawUrl?: string): string[] {
 
 export function getValidSourceUrl(source: SourceUrlCandidate): string | null {
   const candidates = [
-    ...(source.sources?.flatMap((entry) => extractUrlCandidates(entry.baseUrl)) || []),
+    ...(Array.isArray(source.sources)
+      ? source.sources.flatMap((entry) => extractUrlCandidates(entry?.baseUrl))
+      : []),
     ...extractUrlCandidates(source.baseUrl),
   ]
 
@@ -41,7 +43,7 @@ export function getValidSourceUrl(source: SourceUrlCandidate): string | null {
         continue
       }
 
-      if (isPrivateAddress(parsed.hostname)) {
+      if (parsed.username || parsed.password || isPrivateAddress(parsed.hostname)) {
         continue
       }
 

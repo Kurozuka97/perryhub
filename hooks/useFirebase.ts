@@ -415,16 +415,30 @@ export function useFirebase() {
 
   const saveSettings = useCallback(
     async (updates: Partial<UserSettings>) => {
-      const next = { ...settingsRef.current, ...updates }
+      const previous = settingsRef.current
+      const next = { ...previous, ...updates }
+      const ref = getSettingsRef()
+      settingsRef.current = next
       setSettings(next)
       persistSettingsCache(next)
 
-      const ref = getSettingsRef()
-      if (!ref) return
+      if (!ref) return true
       try {
         await setDoc(ref, { ...updates, updatedAt: new Date().toISOString() }, { merge: true })
-      } catch {
-        // Offline: the Firestore persistent cache queues the write.
+        if (ref.path === getSettingsRef()?.path) setStatus('online')
+        return true
+      } catch (error) {
+        // Offline writes stay pending; a rejected promise is a write failure.
+        console.warn('[perryhub] settings write rejected:', errorCode(error))
+        if (ref.path === getSettingsRef()?.path) {
+          if (settingsRef.current === next) {
+            settingsRef.current = previous
+            setSettings(previous)
+            persistSettingsCache(previous)
+          }
+          setStatus('error')
+        }
+        return false
       }
     },
     [getSettingsRef, persistSettingsCache],

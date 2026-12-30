@@ -19,7 +19,7 @@ interface Props {
   isUser: boolean
   onClose: () => void
   /** Persists the new avatar value (synced with settings). */
-  onSave: (updates: Partial<UserSettings>) => void | Promise<void>
+  onSave: (updates: Partial<UserSettings>) => Promise<boolean>
 }
 
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
@@ -37,10 +37,10 @@ async function fileToAvatarDataUrl(file: File): Promise<string> {
   try {
     const image = new Image()
     image.decoding = 'async'
-    image.src = objectUrl
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve()
       image.onerror = () => reject(new Error('Could not read that photo — try another one'))
+      image.src = objectUrl
     })
 
     const width = image.naturalWidth
@@ -99,17 +99,16 @@ export default function AvatarPickerDialog({ open, avatar, isUser, onClose, onSa
 
   const applyAvatar = useCallback(
     async (value: string) => {
-      if (busy) return
       const clean = sanitizeAvatar(value)
       if (!clean) return
       setError('')
       try {
-        await onSave({ avatar: clean })
+        if (!(await onSave({ avatar: clean }))) setError('Could not save the icon — try again')
       } catch {
         setError('Could not save the icon — try again')
       }
     },
-    [busy, onSave],
+    [onSave],
   )
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -120,7 +119,7 @@ export default function AvatarPickerDialog({ open, avatar, isUser, onClose, onSa
     setError('')
     try {
       const dataUrl = await fileToAvatarDataUrl(file)
-      await onSave({ avatar: dataUrl })
+      void applyAvatar(dataUrl)
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : 'Could not read that photo — try another one')
     } finally {
@@ -202,6 +201,7 @@ export default function AvatarPickerDialog({ open, avatar, isUser, onClose, onSa
                       <button
                         key={preset.id}
                         type="button"
+                        disabled={busy}
                         onClick={() => void applyAvatar(value)}
                         aria-label={preset.id === 'default' ? 'Use default profile icon' : `Use ${preset.label} profile icon`}
                         aria-pressed={selected}

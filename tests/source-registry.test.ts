@@ -21,25 +21,27 @@ test('expandAllowedHostVariants includes www alias for apex hosts', () => {
   )
 })
 
-test('getAllowedProxyHosts caches normalized variants and accepts registered redirect hosts', async () => {
-  // Clear cache for this test
-  const fetchMock: typeof fetch = async () =>
-    new Response(
-      JSON.stringify([
+test('getAllowedProxyHosts accepts both repo formats, skips malformed entries and caches hosts', async () => {
+  const fetchMock: typeof fetch = async (input) => {
+    const url = String(input)
+    const data = url.includes('/keiyoushi/extensions/')
+      ? { extensionList: { extensions: [{ sources: [{ homeUrl: 'https://reader.example.net' }] }] } }
+      : [
+        null,
+        { sources: { baseUrl: 'https://invalid.example' } },
         {
-          sources: [{ baseUrl: 'https://wp.comicskingdom.com' }],
+          sources: [null, { baseUrl: 42 }, { baseUrl: 'https://wp.comicskingdom.com' }],
         },
-      ]),
-      {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      },
-    )
+      ]
+    return Response.json(data)
+  }
 
   const hosts = await getAllowedProxyHosts(fetchMock)
+  assert.equal(hosts.has('reader.example.net'), true)
   assert.equal(hosts.has('wp.comicskingdom.com'), true)
   assert.equal(hosts.has('comicskingdom.com'), true)
+  assert.equal(hosts.has('invalid.example'), false)
 
   registerAllowedProxyHost('reader.example.com')
-  assert.equal(hosts.has('reader.example.com'), true)
+  assert.equal((await getAllowedProxyHosts(fetchMock)).has('reader.example.com'), true)
 })

@@ -16,10 +16,32 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
+    function validSettings(data, fields) {
+      return (!fields.hasAny(['avatar']) || !('avatar' in data)
+          || (data.avatar is string && data.avatar.size() <= 80000
+            && data.avatar.matches('^(preset:[a-z]+|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2})$')))
+        && (!fields.hasAny(['bookmarks']) || !('bookmarks' in data)
+          || (data.bookmarks is list && data.bookmarks.size() <= 2000))
+        && (!fields.hasAny(['recents']) || !('recents' in data)
+          || (data.recents is list && data.recents.size() <= 10))
+        && (!fields.hasAny(['customSites']) || !('customSites' in data)
+          || (data.customSites is list && data.customSites.size() <= 50))
+        && (!fields.hasAny(['iptvFavorites']) || !('iptvFavorites' in data)
+          || (data.iptvFavorites is list && data.iptvFavorites.size() <= 1000));
+    }
+
+    function validSettingsCreate() {
+      return validSettings(request.resource.data, request.resource.data.keys());
+    }
+
+    function validSettingsUpdate() {
+      return validSettings(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+    }
+
     // ── Legacy Perry Hub accounts (read-only) ───────────────────────────
     // Accounts created before the Firebase Auth migration still live here.
-    // The client may read its own legacy document (by exact ID, and only
-    // while signed in — anonymous sign-in is enough) to verify the old
+    // A signed-in client can fetch an exact ID, including before ownership
+    // is established. Do not permit collection queries. The client checks the old
     // PBKDF2 verifier once and transparently upgrade to Firebase Auth.
     // Nobody can create, overwrite, or delete these documents from a client,
     // so an attacker can no longer swap in a password hash and take over an
@@ -27,21 +49,27 @@ service cloud.firestore {
     //
     // Once every account has migrated, this block can be deleted entirely.
     match /artifacts/{appId}/perryaccounts/{perryId} {
-      allow read: if isSignedIn();
+      allow get: if isSignedIn();
       allow write: if false;
     }
 
     // ── Guest (anonymous) settings ──────────────────────────────────────
     match /artifacts/{appId}/users/{uid}/settings/{doc} {
-      allow read, write: if isSignedIn() && request.auth.uid == uid;
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == uid && validSettingsCreate();
+      allow update: if isSignedIn() && request.auth.uid == uid && validSettingsUpdate();
     }
 
     // ── Signed-in (Perry ID) settings ───────────────────────────────────
     // Only the Firebase Auth account whose email is derived from this
     // Perry ID (case-insensitively) can read or write the settings.
     match /artifacts/{appId}/perryusers/{perryId}/settings/{doc} {
-      allow read, write: if isSignedIn()
-        && authEmail() == perryId.lower() + '@perryhub.app';
+      function ownsProfile() {
+        return isSignedIn() && authEmail() == perryId.lower() + '@perryhub.app';
+      }
+      allow read, delete: if ownsProfile();
+      allow create: if ownsProfile() && validSettingsCreate();
+      allow update: if ownsProfile() && validSettingsUpdate();
     }
   }
 }

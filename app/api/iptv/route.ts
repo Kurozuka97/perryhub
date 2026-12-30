@@ -2,12 +2,15 @@ import { NextResponse } from 'next/server'
 import { Channel } from '@/lib/types'
 import { UNIQUE_IPTV_SOURCES } from '@/lib/iptv-sources'
 import { parseM3U } from '@/lib/m3u'
+import { readUpstreamText } from '@/lib/server/upstream-body'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const CACHE_TTL_MS = 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 12_000
+const MAX_PLAYLIST_BYTES = 16 * 1024 * 1024
+const MAX_CHANNELS = 20_000
 
 let cached: { data: Channel[]; expiresAt: number } | null = null
 let inFlight: Promise<Channel[]> | null = null
@@ -20,7 +23,7 @@ async function loadChannels(): Promise<Channel[]> {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return parseM3U(await res.text(), source.label)
+      return parseM3U(await readUpstreamText(res, MAX_PLAYLIST_BYTES), source.label).slice(0, MAX_CHANNELS)
     }),
   )
 
@@ -39,7 +42,7 @@ async function loadChannels(): Promise<Channel[]> {
     if (!channel.url || seen.has(channel.url)) return false
     seen.add(channel.url)
     return true
-  })
+  }).slice(0, MAX_CHANNELS)
 }
 
 export async function GET() {

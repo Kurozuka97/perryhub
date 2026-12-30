@@ -73,25 +73,23 @@ test('checkOnly skips the body download entirely', async () => {
   assert.equal(result.body, '')
 })
 
-test('documentAllowlist blocks html for unknown hosts but lets playlists through', async () => {
-  const htmlFetch: typeof fetch = async () => htmlResponse()
-  await assert.rejects(
-    () =>
-      fetchProxyPayload('https://unknown.example/', htmlFetch, {
-        documentAllowlist: new Set(['known.example']),
-      }),
-    /not in the allowed source list/,
-  )
-
-  const playlistFetch: typeof fetch = async () =>
-    new Response('#EXTM3U\n', {
-      status: 200,
-      headers: { 'content-type': 'application/vnd.apple.mpegurl' },
-    })
-  const result = await fetchProxyPayload('https://stream.example/live.m3u8', playlistFetch, {
-    documentAllowlist: new Set(['known.example']),
-  })
-  assert.equal(result.body, '#EXTM3U\n')
+test('the allowlist blocks unknown destinations before fetch, including probes and an empty registry', async () => {
+  let calls = 0
+  const fetchMock: typeof fetch = async () => {
+    calls++
+    return htmlResponse()
+  }
+  for (const options of [
+    { allowedHosts: new Set(['known.example']) },
+    { allowedHosts: new Set(['known.example']), checkOnly: true },
+    { allowedHosts: new Set<string>() },
+  ]) {
+    await assert.rejects(
+      () => fetchProxyPayload('https://unknown.example/', fetchMock, options),
+      (error: unknown) => error instanceof ProxyRequestError && error.code === 'HOST_NOT_ALLOWED',
+    )
+  }
+  assert.equal(calls, 0)
 })
 
 test('html responses carry the sandboxed document CSP, others get strict sandbox', async () => {

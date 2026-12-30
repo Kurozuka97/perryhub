@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { REPO_TABS, REPO_URLS, Tab, Source } from '@/lib/types'
 import { normalizeSources } from '@/lib/source-utils'
 import { parseRepoPayload } from '@/lib/repo-parser'
+import { MAX_REPO_BYTES, MAX_REPO_SOURCES, readUpstreamText } from '@/lib/server/upstream-body'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,7 +15,7 @@ const FETCH_TIMEOUT_MS = 8_000
 let cached: { data: RepoData; expiresAt: number } | null = null
 let inFlight: Promise<RepoData> | null = null
 
-async function fetchGroup(urls: string[]): Promise<Source[]> {
+async function fetchGroup(urls: string[]): Promise<Source[] | null> {
   const results = await Promise.allSettled(
     urls.map(async (url) => {
       const res = await fetch(url, {
@@ -22,30 +23,28 @@ async function fetchGroup(urls: string[]): Promise<Source[]> {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
+      const data: unknown = JSON.parse(await readUpstreamText(res, MAX_REPO_BYTES))
       const sources = parseRepoPayload(data)
       if (!sources) throw new Error('Unrecognised repo payload')
-      return sources
+      return sources.slice(0, MAX_REPO_SOURCES)
     }),
   )
-  return results
-    .filter((r): r is PromiseFulfilledResult<Source[]> => r.status === 'fulfilled')
-    .flatMap((r) => r.value)
+  const successful = results.filter((r): r is PromiseFulfilledResult<Source[]> => r.status === 'fulfilled')
+  return successful.length ? successful.flatMap((r) => r.value).slice(0, MAX_REPO_SOURCES) : null
 }
 
 async function loadRepos(): Promise<RepoData> {
   const entries = await Promise.all(
     REPO_TABS.map(async (tab) => {
       const merged = await fetchGroup(REPO_URLS[tab] || [])
-      return [tab, normalizeSources(merged)] as [Tab, Source[]]
+      return [tab, merged] as const
     }),
   )
 
-  const data = Object.fromEntries(entries) as RepoData
-  for (const tab of REPO_TABS) {
-    if (!data[tab]) data[tab] = []
-  }
-  return data
+  if (entries.every(([, sources]) => sources === null)) throw new Error('All repository sources failed')
+  return Object.fromEntries(entries.map(([tab, sources]) => [
+    tab, sources ? normalizeSources(sources) : cached?.data[tab] ?? [],
+  ])) as RepoData
 }
 
 export async function GET() {
