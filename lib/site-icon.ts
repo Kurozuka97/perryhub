@@ -5,8 +5,14 @@
  * Candidate order (SourceIcon renders them in this order and falls back to
  * the user's emoji or a letter tile only when every candidate fails):
  *   1. explicit `iconUrl` from the repo manifest (Keiyoushi CDN, Mangayomi icon.png, …)
+ *      plus mirrors for repos whose original icon host went away
  *   2. icons derived from a Tachiyomi/Mihon/Aniyomi extension package id
- *   3. favicon services for the source host (Google S2 → DuckDuckGo)
+ *      (Keiyoushi, Yūzono, Kohi-den, cuong-tran, SB Extensions CDNs)
+ *   3. Google's S2 favicon service for the source host
+ *
+ * DuckDuckGo's favicon service is deliberately NOT used: it answers missing
+ * icons with HTTP 404 + a grey "chevron" placeholder image, which browsers
+ * still paint inside <img>, so every iconless source looked broken.
  */
 
 export interface IconCandidateInput {
@@ -21,16 +27,67 @@ export interface IconCandidateInput {
 }
 
 const KEIYOUSHI_SOURCE_CDN = 'https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src'
+const KOHI_SOURCE_CDN = 'https://cdn.jsdelivr.net/gh/Kohi-den/extensions-source@main/src'
+const CUONG_ANIYOMI_CDN = 'https://cdn.jsdelivr.net/gh/cuong-tran/aniyomi-extensions@main/src'
+const SB_SOURCE_CDN = 'https://cdn.jsdelivr.net/gh/salmanbappi/sb-extensions-source@master/src'
 const ANIYOMI_ICON_CDN = 'https://raw.githubusercontent.com/yuzono/anime-repo/repo/icon'
 const TACH_ICON_CDN = 'https://raw.githubusercontent.com/Kareadita/tach-extension/repo/icon'
+const LAUNCHER_ICON = 'res/mipmap-xxxhdpi/ic_launcher.png'
+
+/**
+ * Mirrors for explicit icon URLs whose original repository disappeared.
+ * The Mangayomi extension repo moved to `mangayomi-forked/mangayomi-extensions`;
+ * a few of its icons live in the fork's `.unused/` archive.
+ */
+const ICON_URL_MIRRORS: ReadonlyArray<{ prefix: string; mirror: string }> = [
+  {
+    prefix: 'https://raw.githubusercontent.com/m2k3a/mangayomi-extensions/',
+    mirror: 'https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/',
+  },
+  {
+    prefix: 'https://raw.githubusercontent.com/entityJY/mangayomi-extensions-eJ/',
+    mirror: 'https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/',
+  },
+  // Manifest URLs point at a deleted branch name; the icons live on `main`.
+  {
+    prefix: 'https://raw.githubusercontent.com/gato404/kegareta-sauces/bbranchNamee/',
+    mirror: 'https://raw.githubusercontent.com/gato404/kegareta-sauces/main/',
+  },
+]
+
+/**
+ * Extra fallbacks for an explicit icon URL: mirrors for repositories that
+ * vanished and an http→https upgrade for legacy manifest icons. Only URLs that
+ * pass `normalizeIconUrl` (absolute https) are emitted.
+ */
+export function getIconUrlFallbacks(iconUrl?: string | null): string[] {
+  const out: string[] = []
+  const push = (candidate: string | null) => {
+    if (candidate && !out.includes(candidate)) out.push(candidate)
+  }
+  const raw = (iconUrl || '').trim()
+  if (/^http:\/\//i.test(raw)) push(normalizeIconUrl(raw.replace(/^http:/i, 'https:')))
+  const url = normalizeIconUrl(raw)
+  if (!url) return out
+  for (const entry of ICON_URL_MIRRORS) {
+    if (!url.startsWith(entry.prefix)) continue
+    const rest = url.slice(entry.prefix.length)
+    push(`${entry.mirror}${rest}`)
+    // Some fork icons were moved into `<branch>/.unused/dart/...`.
+    const archived = /^(main|master)\/dart\//.exec(rest)
+    if (archived) push(`${entry.mirror}${rest.replace(/^(main|master)\//, '$1/.unused/')}`)
+  }
+  return out
+}
 
 /**
  * Icon candidates derived from an extension package id:
  * - `eu.kanade.tachiyomi.extension.<lang>.<slug>` → Keiyoushi source tree on jsDelivr
- *   (matches ~96% of the official manifest), plus the tach-extension repo and
- *   the Aniyomi-namespaced variant.
- * - `eu.kanade.tachiyomi.animeextension.<lang>.<slug>` → Yūzono anime-repo icons
- *   (covers ~70% of anime extensions; the rest fall through to favicons).
+ *   (matches ~96% of the official manifest), plus the tach-extension repo, the
+ *   Aniyomi-namespaced variant and the Kohi-den / cuong-tran / SB Extensions forks.
+ * - `eu.kanade.tachiyomi.animeextension.<lang>.<slug>` → Yūzono anime-repo icons,
+ *   then the Kohi-den / cuong-tran / SB Extensions fork trees (which carry most of
+ *   the extensions missing from Yūzono's icon set).
  */
 export function getPkgIconUrls(pkg?: string | null): string[] {
   const value = (pkg || '').trim()
@@ -42,16 +99,25 @@ export function getPkgIconUrls(pkg?: string | null): string[] {
 
   const anime = /^eu\.kanade\.tachiyomi\.animeextension\.([a-z0-9_-]+)\.([a-z0-9_-]+)$/i.exec(value)
   if (anime) {
+    const [, lang, slug] = anime
     push(`${ANIYOMI_ICON_CDN}/${value}.png`)
+    push(`${KOHI_SOURCE_CDN}/${lang}/${slug}/${LAUNCHER_ICON}`)
+    push(`${CUONG_ANIYOMI_CDN}/${lang}/${slug}/${LAUNCHER_ICON}`)
+    push(`${SB_SOURCE_CDN}/${lang}/${slug}/${LAUNCHER_ICON}`)
+    if (lang.toLowerCase() !== 'en') push(`${SB_SOURCE_CDN}/en/${slug}/${LAUNCHER_ICON}`)
     return out
   }
 
   const manga = /^eu\.kanade\.tachiyomi\.extension\.([a-z0-9_-]+)\.([a-z0-9_-]+)$/i.exec(value)
   if (manga) {
     const [, lang, slug] = manga
-    push(`${KEIYOUSHI_SOURCE_CDN}/${lang}/${slug}/res/mipmap-xxxhdpi/ic_launcher.png`)
+    push(`${KEIYOUSHI_SOURCE_CDN}/${lang}/${slug}/${LAUNCHER_ICON}`)
     push(`${TACH_ICON_CDN}/${value}.png`)
     push(`${ANIYOMI_ICON_CDN}/${value.replace('.tachiyomi.extension.', '.tachiyomi.animeextension.')}.png`)
+    push(`${KOHI_SOURCE_CDN}/${lang}/${slug}/${LAUNCHER_ICON}`)
+    push(`${CUONG_ANIYOMI_CDN}/${lang}/${slug}/${LAUNCHER_ICON}`)
+    push(`${SB_SOURCE_CDN}/${lang}/${slug}/${LAUNCHER_ICON}`)
+    if (lang.toLowerCase() !== 'en') push(`${SB_SOURCE_CDN}/en/${slug}/${LAUNCHER_ICON}`)
   }
   return out
 }
@@ -88,15 +154,16 @@ function isLookupableHost(host: string): boolean {
   return host.includes('.') || host.includes(':')
 }
 
-/** Favicon service URLs for a host, sharpest first. Both 404 when no icon exists. */
+/**
+ * Favicon service URLs for a host, sharpest first. Google's S2 endpoint 404s
+ * (with a tiny 16px globe that fails the min-size check) when a site has no
+ * icon, so the chain safely falls through to the emoji / monogram.
+ */
 export function getFaviconUrls(host?: string | null): string[] {
   const clean = (host || '').trim().toLowerCase().replace(/^\[|\]$/g, '')
   if (!isLookupableHost(clean)) return []
   const encoded = encodeURIComponent(clean)
-  return [
-    `https://www.google.com/s2/favicons?domain=${encoded}&sz=128`,
-    `https://icons.duckduckgo.com/ip3/${encoded}.ico`,
-  ]
+  return [`https://www.google.com/s2/favicons?domain=${encoded}&sz=128`]
 }
 
 /** Ordered, de-duplicated list of image URLs to try for a source/site icon. */
@@ -106,6 +173,7 @@ export function getIconCandidates(input: IconCandidateInput): string[] {
     if (url && !out.includes(url)) out.push(url)
   }
   push(normalizeIconUrl(input.iconUrl))
+  for (const url of getIconUrlFallbacks(input.iconUrl)) push(url)
   for (const url of getPkgIconUrls(input.pkg)) push(url)
   const host = (input.host && input.host.trim().toLowerCase()) || hostnameOf(input.url)
   for (const url of getFaviconUrls(host)) push(url)

@@ -54,10 +54,11 @@ const FAVICON_INSET_RATIO = 0.18
 
 /**
  * Site/source icon tile (v2):
- * manifest iconUrl → package-derived icon → Google/DDG favicon → emoji or a
- * deterministic two-letter monogram. Favicons are contained with an inset,
- * low-resolution favicons fall through the chain, and tile radius scales with
- * size so every surface shares the same geometry.
+ * manifest iconUrl (+ dead-repo mirrors) → package-derived icon → Google S2
+ * favicon (16px "missing" responses are skipped) → emoji or a deterministic
+ * two-letter monogram. Favicons are contained with an inset, low-resolution
+ * favicons fall through the chain, and tile radius scales with size so every
+ * surface shares the same geometry.
  */
 export default function SourceIcon({
   pkg,

@@ -6,6 +6,7 @@ import {
   SITE_ICON_SIZES,
   getFaviconUrls,
   getIconCandidates,
+  getIconUrlFallbacks,
   getPkgIconUrls,
   hostnameOf,
   isFaviconUrl,
@@ -16,7 +17,7 @@ import {
   siteIconRadius,
 } from '../lib/site-icon.ts'
 
-test('getPkgIconUrls derives Keiyoushi / tach-extension / anime CDN paths', () => {
+test('getPkgIconUrls derives official, fork and fallback CDN icon paths', () => {
   const manga = getPkgIconUrls('eu.kanade.tachiyomi.extension.en.mangadex')
   assert.equal(
     manga[0],
@@ -24,16 +25,59 @@ test('getPkgIconUrls derives Keiyoushi / tach-extension / anime CDN paths', () =
   )
   assert.ok(manga.includes('https://raw.githubusercontent.com/Kareadita/tach-extension/repo/icon/eu.kanade.tachiyomi.extension.en.mangadex.png'))
   assert.ok(manga.includes('https://raw.githubusercontent.com/yuzono/anime-repo/repo/icon/eu.kanade.tachiyomi.animeextension.en.mangadex.png'))
+  assert.ok(manga.includes('https://cdn.jsdelivr.net/gh/Kohi-den/extensions-source@main/src/en/mangadex/res/mipmap-xxxhdpi/ic_launcher.png'))
+  assert.ok(manga.includes('https://cdn.jsdelivr.net/gh/cuong-tran/aniyomi-extensions@main/src/en/mangadex/res/mipmap-xxxhdpi/ic_launcher.png'))
+  assert.ok(manga.includes('https://cdn.jsdelivr.net/gh/salmanbappi/sb-extensions-source@master/src/en/mangadex/res/mipmap-xxxhdpi/ic_launcher.png'))
+  // Non-English packages also try the fork's English folder (e.g. hi.animesalt → en/animesalt).
+  assert.ok(manga.includes('https://cdn.jsdelivr.net/gh/salmanbappi/sb-extensions-source@master/src/en/mangadex/res/mipmap-xxxhdpi/ic_launcher.png'))
 
   const anime = getPkgIconUrls('eu.kanade.tachiyomi.animeextension.all.animeonsen')
   assert.deepEqual(anime, [
     'https://raw.githubusercontent.com/yuzono/anime-repo/repo/icon/eu.kanade.tachiyomi.animeextension.all.animeonsen.png',
+    'https://cdn.jsdelivr.net/gh/Kohi-den/extensions-source@main/src/all/animeonsen/res/mipmap-xxxhdpi/ic_launcher.png',
+    'https://cdn.jsdelivr.net/gh/cuong-tran/aniyomi-extensions@main/src/all/animeonsen/res/mipmap-xxxhdpi/ic_launcher.png',
+    'https://cdn.jsdelivr.net/gh/salmanbappi/sb-extensions-source@master/src/all/animeonsen/res/mipmap-xxxhdpi/ic_launcher.png',
+    'https://cdn.jsdelivr.net/gh/salmanbappi/sb-extensions-source@master/src/en/animeonsen/res/mipmap-xxxhdpi/ic_launcher.png',
   ])
+
+  const hindi = getPkgIconUrls('eu.kanade.tachiyomi.extension.hi.animesalt')
+  assert.ok(hindi.includes('https://cdn.jsdelivr.net/gh/salmanbappi/sb-extensions-source@master/src/en/animesalt/res/mipmap-xxxhdpi/ic_launcher.png'))
+  assert.equal(hindi.some((url) => url.includes('sb-extensions-source@master/src/hi/animesalt/res/mipmap-xxxhdpi/ic_launcher.png')), true)
 
   assert.deepEqual(getPkgIconUrls(undefined), [])
   assert.deepEqual(getPkgIconUrls('com.example.other'), [])
   assert.deepEqual(getPkgIconUrls('eu.kanade.tachiyomi.extension.en.bad/slug'), [])
   assert.deepEqual(getPkgIconUrls('eu.kanade.tachiyomi.extension.en.extra.parts'), [])
+})
+
+test('getIconUrlFallbacks mirrors dead Mangayomi icon hosts and upgrades http', () => {
+  // Dead m2k3a repo → fork mirror + its .unused archive for dart icons.
+  assert.deepEqual(
+    getIconUrlFallbacks('https://raw.githubusercontent.com/m2k3a/mangayomi-extensions/main/dart/anime/src/en/gogoanime/icon.png'),
+    [
+      'https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/dart/anime/src/en/gogoanime/icon.png',
+      'https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/.unused/dart/anime/src/en/gogoanime/icon.png',
+    ],
+  )
+  assert.deepEqual(
+    getIconUrlFallbacks('https://raw.githubusercontent.com/m2k3a/mangayomi-extensions/main/javascript/icon/all.annasarchive.png'),
+    ['https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/javascript/icon/all.annasarchive.png'],
+  )
+  assert.deepEqual(
+    getIconUrlFallbacks('https://raw.githubusercontent.com/entityJY/mangayomi-extensions-eJ/main/javascript/icon/en.webnoveltranslations.png'),
+    ['https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/javascript/icon/en.webnoveltranslations.png'],
+  )
+  // Dead branch on the gato404 repo → `main`, where the icons still live.
+  assert.deepEqual(
+    getIconUrlFallbacks('https://raw.githubusercontent.com/gato404/kegareta-sauces/bbranchNamee/dart/manga/multisrc/madara/src/mangakitsune/icon.png'),
+    ['https://raw.githubusercontent.com/gato404/kegareta-sauces/main/dart/manga/multisrc/madara/src/mangakitsune/icon.png'],
+  )
+  // http:// icons are upgraded to https so they load on the https app.
+  assert.deepEqual(getIconUrlFallbacks('http://ffzy.tv/template/default/img/favicon.png'), [
+    'https://ffzy.tv/template/default/img/favicon.png',
+  ])
+  assert.deepEqual(getIconUrlFallbacks('https://cdn.example.com/icon.png'), [])
+  assert.deepEqual(getIconUrlFallbacks(undefined), [])
 })
 
 test('normalizeIconUrl accepts only absolute https URLs', () => {
@@ -52,10 +96,9 @@ test('hostnameOf extracts lowercased http(s) hostnames', () => {
   assert.equal(hostnameOf(undefined), null)
 })
 
-test('getFaviconUrls returns Google S2 then DuckDuckGo for real domains', () => {
+test('getFaviconUrls returns only the Google S2 favicon (no placeholder-prone DDG)', () => {
   assert.deepEqual(getFaviconUrls('mangadex.org'), [
     'https://www.google.com/s2/favicons?domain=mangadex.org&sz=128',
-    'https://icons.duckduckgo.com/ip3/mangadex.org.ico',
   ])
   assert.deepEqual(getFaviconUrls('localhost'), [])
   assert.deepEqual(getFaviconUrls('printer.local'), [])
@@ -63,7 +106,7 @@ test('getFaviconUrls returns Google S2 then DuckDuckGo for real domains', () => 
   assert.deepEqual(getFaviconUrls(''), [])
 })
 
-test('getIconCandidates orders explicit iconUrl, package icons, then favicons', () => {
+test('getIconCandidates orders explicit iconUrl, fallbacks, package icons, then favicons', () => {
   const candidates = getIconCandidates({
     iconUrl: 'https://cdn.example.com/icon.png',
     pkg: 'eu.kanade.tachiyomi.extension.en.mangadex',
@@ -71,18 +114,34 @@ test('getIconCandidates orders explicit iconUrl, package icons, then favicons', 
   })
   assert.equal(candidates[0], 'https://cdn.example.com/icon.png')
   assert.ok(candidates.some((url) => url.includes('keiyoushi/extensions-source')))
-  assert.equal(candidates[candidates.length - 2], 'https://www.google.com/s2/favicons?domain=mangadex.org&sz=128')
-  assert.equal(candidates[candidates.length - 1], 'https://icons.duckduckgo.com/ip3/mangadex.org.ico')
+  assert.equal(candidates[candidates.length - 1], 'https://www.google.com/s2/favicons?domain=mangadex.org&sz=128')
+  assert.equal(candidates.some((url) => url.includes('icons.duckduckgo.com')), false)
 
-  // De-duplicates and drops non-https icon URLs.
+  // Dead m2k3a iconUrl falls through to the fork mirror before pkg/favicon URLs.
+  const mirrored = getIconCandidates({
+    iconUrl: 'https://raw.githubusercontent.com/m2k3a/mangayomi-extensions/main/javascript/icon/all.annasarchive.png',
+    url: 'https://annas-archive.li',
+  })
+  assert.equal(mirrored[0], 'https://raw.githubusercontent.com/m2k3a/mangayomi-extensions/main/javascript/icon/all.annasarchive.png')
+  assert.equal(mirrored[1], 'https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/javascript/icon/all.annasarchive.png')
+  assert.equal(mirrored[mirrored.length - 1], 'https://www.google.com/s2/favicons?domain=annas-archive.li&sz=128')
+
+  // http iconUrl is upgraded to https; non-https explicit icons are otherwise dropped.
+  const upgraded = getIconCandidates({
+    iconUrl: 'http://ffzy.tv/template/default/img/favicon.png',
+    url: 'https://ffzy.tv',
+  })
+  assert.equal(upgraded[0], 'https://ffzy.tv/template/default/img/favicon.png')
+
+  // De-duplicates and drops non-image http URLs.
   const deduped = getIconCandidates({
     iconUrl: 'http://cdn.example.com/icon.png',
     url: 'https://example.com',
     host: 'EXAMPLE.com',
   })
   assert.deepEqual(deduped, [
+    'https://cdn.example.com/icon.png',
     'https://www.google.com/s2/favicons?domain=example.com&sz=128',
-    'https://icons.duckduckgo.com/ip3/example.com.ico',
   ])
 })
 
