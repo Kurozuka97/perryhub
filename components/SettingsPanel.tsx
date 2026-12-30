@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { UserSettings, ACCENT_OPTIONS, normalizeAccentId } from '@/lib/types'
+import { version } from '@/package.json'
 import { clearAppCache } from '@/lib/idb-cache'
 import { exportSettingsText, mergeGuestSettings, parseSettingsFile } from '@/lib/settings-io'
 import { clearRecentSearches, loadRecentSearches } from '@/lib/search-history'
@@ -942,7 +943,7 @@ export default function SettingsPanel({
               </Group>
 
               <p className="pt-1 text-center text-[12px] text-white/25">
-                Perry Hub v2.1 · By Kuro
+                Perry Hub v{version} · By Kuro
               </p>
             </div>
           </motion.div>
