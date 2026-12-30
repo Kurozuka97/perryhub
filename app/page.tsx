@@ -6,11 +6,12 @@ import Navbar from '@/components/Navbar'
 import HomeScreen from '@/components/HomeScreen'
 import MobileTabBar from '@/components/MobileTabBar'
 import AuthScreen from '@/components/AuthScreen'
+import BrandMark from '@/components/BrandMark'
 import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailSheet'
 import CustomSiteDialog from '@/components/CustomSiteDialog'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
-import { CustomSite, Source, VAULT_TABS, VaultTab } from '@/lib/types'
+import { CustomSite, Source, VAULT_TABS, VaultTab, normalizeAccentId } from '@/lib/types'
 import { DEAD_CODES, DIRECT_FALLBACK_CODES } from '@/lib/proxy-codes'
 import { getValidSourceUrl } from '@/lib/source-utils'
 import { customSiteToSource, findCustomSiteByUrl } from '@/lib/custom-sites'
@@ -27,9 +28,6 @@ const EMBED_UNSUPPORTED_CODE = 'UPSTREAM_EMBED_UNSUPPORTED'
 const PRECHECK_TIMEOUT_MS = 8_000
 
 type SourceStatus = 'idle' | 'loading' | 'live' | 'error'
-
-const mono = 'var(--font-mono), monospace'
-const display = 'var(--font-display), sans-serif'
 
 export default function Home() {
   const {
@@ -62,7 +60,7 @@ export default function Home() {
   // sheet, pickers, IPTV player) inherit the accent and AMOLED background.
   useEffect(() => {
     const root = document.documentElement
-    root.dataset.accent = settings.accent || 'teal'
+    root.dataset.accent = normalizeAccentId(settings.accent)
     if (settings.amoled) root.dataset.amoled = 'true'
     else delete root.dataset.amoled
 
@@ -371,19 +369,19 @@ export default function Home() {
 
   if (authMode === 'loading') {
     return (
-      <div className="app-shell h-dvh fixed inset-0 flex flex-col items-center justify-center gap-3">
-        <div
-          className="text-[30px] leading-none tracking-[0.2em] text-white"
-          style={{ fontFamily: display }}
-        >
-          PERRY <span className="text-accent">HUB</span>
+      <div className="app-shell h-dvh fixed inset-0 flex flex-col items-center justify-center gap-4 overflow-hidden">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div
+            className="aurora-blob absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full blur-[110px]"
+            style={{ background: 'rgb(var(--accent-rgb) / 0.24)' }}
+          />
         </div>
-        <div
-          className="flex items-center gap-2 text-[9.5px] uppercase tracking-[0.22em] text-white/40"
-          style={{ fontFamily: mono }}
-        >
-          <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-          Preparing your shelf
+        <div className="relative flex flex-col items-center gap-4">
+          <BrandMark size={64} />
+          <p className="flex items-center gap-2 text-[13px] font-medium text-white/50">
+            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+            Preparing your shelf
+          </p>
         </div>
       </div>
     )
@@ -448,37 +446,31 @@ export default function Home() {
                 <div className="absolute inset-0 grid place-items-center p-5">
                   <div
                     role="alert"
-                    className="card animate-rise w-full max-w-md rounded-[24px] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
-                    style={{ background: 'var(--surface)' }}
+                    className="glass-panel animate-rise w-full max-w-md rounded-[28px] p-6 shadow-tv-lg"
                   >
-                    <p
-                      className="text-[9.5px] uppercase tracking-[0.2em] text-[#fb923c]"
-                      style={{ fontFamily: mono }}
-                    >
+                    <p className="flex items-center gap-2 text-[12px] font-semibold text-[#FF9F0A]">
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#FF9F0A]" />
                       Embed blocked
                     </p>
-                    <h2
-                      className="mt-2 text-[30px] leading-[0.95] tracking-[0.05em] text-white"
-                      style={{ fontFamily: display }}
-                    >
-                      EMBEDDED VIEW UNAVAILABLE
+                    <h2 className="mt-2 text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[#F5F5F7]">
+                      Embedded view unavailable
                     </h2>
-                    <p className="mt-3 text-[13px] leading-relaxed text-white/60">{embedIssue}</p>
-                    <div className="mt-5 flex flex-wrap gap-2.5">
+                    <p className="mt-2.5 text-[13.5px] leading-relaxed text-white/60">{embedIssue}</p>
+                    <div className="mt-5 flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() => {
                           const urlToOpen = isPublicHttpUrl(rawUrl) ? rawUrl : frameUrl
                           openExternal(urlToOpen)
                         }}
-                        className="press min-h-[48px] flex-1 rounded-2xl bg-accent px-4 text-[13.5px] font-semibold text-accent-ink"
+                        className="btn-primary press flex-1 px-5 text-[14px]"
                       >
                         Open in Tab
                       </button>
                       <button
                         type="button"
                         onClick={dismissIssue}
-                        className="press min-h-[48px] rounded-2xl border border-white/[0.1] bg-white/[0.04] px-4 text-[13.5px] font-medium text-white/75"
+                        className="btn-glass press px-5 text-[14px]"
                       >
                         Dismiss
                       </button>
@@ -486,8 +478,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={handleHome}
-                      className="press-sm mt-3 min-h-[44px] w-full rounded-xl text-[10px] uppercase tracking-[0.14em] text-white/45 hover:text-white"
-                      style={{ fontFamily: mono }}
+                      className="press-sm mt-3 min-h-[44px] w-full text-[13px] font-medium text-white/45 hover:text-white"
                     >
                       Back to home
                     </button>
@@ -518,7 +509,7 @@ export default function Home() {
                 onClearRecents={handleClearRecents}
               />
               {/* Bottom navigation — hidden while a source is embedded */}
-              <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} />
+              <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} onOpenVault={openVault} />
             </>
           )}
         </main>

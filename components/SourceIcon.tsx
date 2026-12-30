@@ -93,10 +93,13 @@ export default function SourceIcon({
         width: size,
         height: size,
         borderRadius: radius,
-        background: showImage ? 'var(--surface-2)' : palette.background,
+        background: showImage ? 'rgba(255,255,255,0.08)' : palette.background,
         border: showImage
           ? '1px solid var(--tile-border, var(--border))'
-          : `1px solid ${palette.foreground}30`,
+          : `1px solid ${palette.foreground}38`,
+        boxShadow: '0 10px 26px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12)',
+        WebkitBackdropFilter: 'blur(12px)',
+        backdropFilter: 'blur(12px)',
       }}
     >
       {showImage ? (
@@ -121,10 +124,11 @@ export default function SourceIcon({
       ) : (
         <span
           style={{
-            fontFamily: emoji ? undefined : 'var(--font-display), sans-serif',
-            fontSize: Math.round(size * (emoji ? 0.5 : 0.42)),
+            fontFamily: emoji ? undefined : 'var(--font-body), sans-serif',
+            fontWeight: emoji ? undefined : 700,
+            fontSize: Math.round(size * (emoji ? 0.5 : (glyph.length > 1 ? 0.36 : 0.46))),
             lineHeight: 1,
-            letterSpacing: emoji ? undefined : '0.02em',
+            letterSpacing: emoji ? undefined : '-0.02em',
             color: emoji ? undefined : palette.foreground,
           }}
         >

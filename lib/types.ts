@@ -53,13 +53,22 @@ export interface CustomSite {
   addedAt: string
 }
 
-export type AccentId = 'teal' | 'orange' | 'violet'
+export type AccentId = 'blue' | 'tangerine' | 'lilac'
 
 export const ACCENT_OPTIONS: { id: AccentId; label: string; color: string }[] = [
-  { id: 'teal', label: 'Teal', color: '#00c9c9' },
-  { id: 'orange', label: 'Orange', color: '#ff8c42' },
-  { id: 'violet', label: 'Violet', color: '#a78bfa' },
+  { id: 'blue', label: 'Perry Blue', color: '#5B8CFF' },
+  { id: 'tangerine', label: 'Tangerine', color: '#FF9F0A' },
+  { id: 'lilac', label: 'Lilac', color: '#B58CFF' },
 ]
+
+export const DEFAULT_ACCENT: AccentId = 'blue'
+
+/** Maps current and legacy accent ids to a safe, current value. */
+export function normalizeAccentId(value?: string | null): AccentId {
+  if (value === 'tangerine' || value === 'orange') return 'tangerine'
+  if (value === 'lilac' || value === 'violet') return 'lilac'
+  return 'blue'
+}
 
 export interface UserSettings {
   showNSFW: boolean
@@ -81,12 +90,12 @@ export interface UserSettings {
 
 /** Shared tab metadata — single source of truth for labels and colours. */
 export const TAB_META = {
-  manga: { label: 'Manga', shortLabel: 'Manga', color: '#ff8c42' },
-  anime: { label: 'Anime', shortLabel: 'Anime', color: '#00c9c9' },
-  alternative: { label: 'Alternative', shortLabel: 'Alt', color: '#a78bfa' },
-  mysites: { label: 'My Sites', shortLabel: 'Mine', color: '#f472b6' },
-  iptv: { label: 'IPTV', shortLabel: 'IPTV', color: '#00ff88' },
-  bookmarks: { label: 'Bookmarks', shortLabel: 'Bookmarks', color: '#ffb020' },
+  manga: { label: 'Manga', shortLabel: 'Manga', color: '#FF9F0A' },
+  anime: { label: 'Anime', shortLabel: 'Anime', color: '#5B8CFF' },
+  alternative: { label: 'Alt', shortLabel: 'Alt', color: '#B58CFF' },
+  mysites: { label: 'My Sites', shortLabel: 'Mine', color: '#FF6B9D' },
+  iptv: { label: 'IPTV', shortLabel: 'IPTV', color: '#30D158' },
+  bookmarks: { label: 'Bookmarks', shortLabel: 'Saved', color: '#FFD60A' },
 } as const
 
 export type VaultTab = keyof typeof TAB_META

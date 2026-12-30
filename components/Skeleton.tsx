@@ -5,62 +5,49 @@ export function SkeletonTile({ size = SITE_ICON_SIZES.row }: { size?: number }) 
   return (
     <span
       aria-hidden="true"
-      className="block shrink-0 bg-white/[0.06]"
+      className="skeleton block shrink-0"
       style={{ width: size, height: size, borderRadius: siteIconRadius(size) }}
     />
   )
 }
 
-/** Matches the 150×146 shelf card on Home. */
+/** Matches the 2:3 poster card on the Home shelves (cover + title + meta). */
 export function ShelfCardSkeleton() {
   return (
-    <div
-      aria-hidden="true"
-      className="card flex h-[146px] w-[150px] shrink-0 animate-pulse flex-col rounded-2xl p-3"
-    >
-      <SkeletonTile size={SITE_ICON_SIZES.row} />
-      <span className="mt-3 block h-3 w-4/5 rounded-full bg-white/[0.08]" />
-      <span className="mt-2 block h-3 w-3/5 rounded-full bg-white/[0.08]" />
-      <span className="mt-auto block h-2 w-1/2 rounded-full bg-white/[0.05]" />
+    <div aria-hidden="true" className="w-[132px] shrink-0 md:w-[156px]">
+      <div className="skeleton aspect-[2/3] w-full rounded-[18px]" />
+      <div className="mt-2.5 space-y-1.5 px-0.5">
+        <span className="skeleton block h-3 w-4/5 rounded-full" />
+        <span className="skeleton block h-2 w-1/2 rounded-full" />
+      </div>
     </div>
   )
 }
 
-/** Matches the 68px Vault list / IPTV channel row (icon + two lines). */
+/** Matches the glass list row (icon tile + two lines) in the Library and IPTV. */
 export function ListRowSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="card flex min-h-[68px] animate-pulse items-center gap-3 rounded-2xl py-2.5 pl-3 pr-12"
+      className="flex min-h-[68px] items-center gap-3 rounded-[20px] border border-white/[0.06] bg-white/[0.02] py-2.5 pl-3 pr-12"
     >
       <SkeletonTile size={SITE_ICON_SIZES.row} />
       <span className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="block h-3 w-2/3 rounded-full bg-white/[0.08]" />
-        <span className="block h-2 w-2/5 rounded-full bg-white/[0.05]" />
+        <span className="skeleton block h-3 w-2/3 rounded-full" />
+        <span className="skeleton block h-2 w-2/5 rounded-full" />
       </span>
     </div>
   )
 }
 
-/** Matches the Vault grid card (44px tile, two-line title, domain, footer chips). */
+/** Matches the 2:3 poster card in the Library grid. */
 export function GridCardSkeleton() {
   return (
-    <div
-      aria-hidden="true"
-      className="card flex h-full min-h-[152px] animate-pulse flex-col rounded-2xl p-3.5"
-    >
-      <div className="flex items-start gap-3">
-        <SkeletonTile size={SITE_ICON_SIZES.card} />
-        <span className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
-          <span className="block h-3 w-4/5 rounded-full bg-white/[0.08]" />
-          <span className="block h-3 w-3/5 rounded-full bg-white/[0.08]" />
-        </span>
-      </div>
-      <span className="mt-3 block h-2 w-1/2 rounded-full bg-white/[0.05]" />
-      <span className="mt-2.5 block h-2 w-2/5 rounded-full bg-white/[0.04]" />
-      <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-        <span className="block h-4 w-10 rounded-md bg-white/[0.05]" />
-        <span className="block h-4 w-8 rounded-md bg-white/[0.04]" />
+    <div aria-hidden="true" className="h-full">
+      <div className="skeleton aspect-[2/3] w-full rounded-[16px]" />
+      <div className="mt-2 space-y-1.5 px-0.5">
+        <span className="skeleton block h-3 w-4/5 rounded-full" />
+        <span className="skeleton block h-2 w-1/2 rounded-full" />
       </div>
     </div>
   )

@@ -91,13 +91,13 @@ export default function ServiceWorkerRegister() {
       aria-live="polite"
       className="sw-update-pill pointer-events-none fixed inset-x-0 z-[400] flex justify-center px-4"
     >
-      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/10 bg-[#0b1415]/95 py-1.5 pl-3.5 pr-1.5 text-[12px] text-white/85 shadow-[0_16px_40px_rgba(0,0,0,0.55)] backdrop-blur-xl">
-        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+      <div className="glass-strong pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/[0.12] py-1.5 pl-4 pr-1.5 text-[13px] font-medium text-[#F5F5F7] shadow-tv">
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_var(--accent)]" />
         <span>New version ready</span>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="press min-h-[36px] rounded-full bg-accent px-3.5 text-[12px] font-semibold text-accent-ink"
+          className="press min-h-[38px] rounded-full bg-[#F5F5F7] px-4 text-[12.5px] font-semibold text-[#08080a] hover:bg-white"
         >
           Reload
         </button>

@@ -12,7 +12,7 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        display: ['var(--font-display)'],
+        display: ['var(--font-body)'],
         body: ['var(--font-body)'],
         mono: ['var(--font-mono)'],
       },
@@ -23,43 +23,26 @@ module.exports = {
         app: 'var(--bg)',
         surface: 'var(--surface)',
         surface2: 'var(--surface-2)',
-        // Legacy palette kept so untouched components keep compiling.
-        ink: {
-          950: '#06060A',
-          900: '#0C0C12',
-          800: '#13131C',
-          700: '#1C1C28',
-          600: '#4a5568',
-        },
-        gold: {
-          300: '#F5D88A',
-          400: '#ECC84A',
-          500: '#D4A017',
-          600: '#B8860B',
-        },
-        silver: {
-          400: '#c8c8d8',
-          500: '#a8a8c0',
-          600: '#8888a8',
-        },
-        crimson: {
-          400: '#E85D7A',
-          500: '#D44060',
+        hairline: 'var(--border)',
+        label: {
+          DEFAULT: 'var(--text-primary)',
+          2: 'var(--text-secondary)',
+          3: 'var(--text-muted)',
         },
       },
+      boxShadow: {
+        tv: '0 24px 70px rgba(0, 0, 0, 0.58)',
+        'tv-lg': '0 32px 96px rgba(0, 0, 0, 0.72)',
+      },
       animation: {
-        'fade-up': 'fadeUp 0.5s ease forwards',
-        'shimmer': 'shimmer 2s linear infinite',
+        'fade-up': 'fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         'pulse-slow': 'pulse 3s ease-in-out infinite',
+        aurora: 'aurora 16s ease-in-out infinite alternate',
       },
       keyframes: {
         fadeUp: {
           from: { opacity: '0', transform: 'translateY(12px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
-        },
-        shimmer: {
-          '0%': { backgroundPosition: '-200% 0' },
-          '100%': { backgroundPosition: '200% 0' },
         },
       },
     },

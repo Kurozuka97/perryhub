@@ -4,20 +4,24 @@
  */
 
 export const THEME_COLORS = {
-  teal: '#05090a',
-  orange: '#0a0705',
-  violet: '#08060c',
+  blue: '#050506',
+  tangerine: '#050506',
+  lilac: '#050506',
   amoled: '#000000',
 } as const
 
-export const DEFAULT_THEME_COLOR = THEME_COLORS.teal
+export const DEFAULT_THEME_COLOR = THEME_COLORS.blue
+
+function accentKey(accent?: string | null): keyof typeof THEME_COLORS {
+  if (accent === 'tangerine' || accent === 'orange') return 'tangerine'
+  if (accent === 'lilac' || accent === 'violet') return 'lilac'
+  return 'blue'
+}
 
 /** Browser chrome / status-bar colour matching the active accent and AMOLED mode. */
 export function themeColorFor(settings: { accent?: string | null; amoled?: boolean | null }): string {
   if (settings.amoled) return THEME_COLORS.amoled
-  if (settings.accent === 'orange') return THEME_COLORS.orange
-  if (settings.accent === 'violet') return THEME_COLORS.violet
-  return THEME_COLORS.teal
+  return THEME_COLORS[accentKey(settings.accent)]
 }
 
 export interface ManifestShortcut {

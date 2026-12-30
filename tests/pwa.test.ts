@@ -12,18 +12,23 @@ import {
 } from '../lib/pwa.ts'
 import { VAULT_TABS } from '../lib/types.ts'
 
-test('themeColorFor matches AMOLED and accent backgrounds', () => {
+test('themeColorFor matches AMOLED and Living Room accent backgrounds', () => {
   assert.equal(themeColorFor({}), DEFAULT_THEME_COLOR)
-  assert.equal(themeColorFor({ accent: 'teal' }), THEME_COLORS.teal)
-  assert.equal(themeColorFor({ accent: 'orange' }), THEME_COLORS.orange)
-  assert.equal(themeColorFor({ accent: 'violet' }), THEME_COLORS.violet)
-  assert.equal(themeColorFor({ accent: 'unknown' }), THEME_COLORS.teal)
+  assert.equal(themeColorFor({ accent: 'blue' }), THEME_COLORS.blue)
+  assert.equal(themeColorFor({ accent: 'tangerine' }), THEME_COLORS.tangerine)
+  assert.equal(themeColorFor({ accent: 'lilac' }), THEME_COLORS.lilac)
+  assert.equal(themeColorFor({ accent: 'unknown' }), THEME_COLORS.blue)
+  // Legacy accent ids keep working and resolve to the new palette.
+  assert.equal(themeColorFor({ accent: 'teal' }), THEME_COLORS.blue)
+  assert.equal(themeColorFor({ accent: 'orange' }), THEME_COLORS.tangerine)
+  assert.equal(themeColorFor({ accent: 'violet' }), THEME_COLORS.lilac)
 })
 
 test('themeColorFor lets AMOLED black win over any accent', () => {
+  assert.equal(themeColorFor({ amoled: true, accent: 'tangerine' }), '#000000')
+  assert.equal(themeColorFor({ amoled: true, accent: 'lilac' }), '#000000')
   assert.equal(themeColorFor({ amoled: true, accent: 'orange' }), '#000000')
-  assert.equal(themeColorFor({ amoled: true, accent: 'violet' }), '#000000')
-  assert.equal(themeColorFor({ amoled: false, accent: 'orange' }), THEME_COLORS.orange)
+  assert.equal(themeColorFor({ amoled: false, accent: 'tangerine' }), THEME_COLORS.tangerine)
 })
 
 test('buildSplashScreens emits portrait and landscape entries per device', () => {

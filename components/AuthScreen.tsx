@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { Bookmark, CircleAlert, Eye, EyeOff } from 'lucide-react'
 import type { AuthResult } from '@/hooks/useFirebase'
 import Icon from './Icon'
+import BrandMark from './BrandMark'
 
 interface Props {
   onGuest: () => void
@@ -14,9 +15,6 @@ interface Props {
 }
 
 type Mode = 'welcome' | 'login' | 'register'
-
-const mono = 'var(--font-mono), monospace'
-const display = 'var(--font-display), sans-serif'
 
 /** Mirrors the server-side rule in useFirebase so users get instant feedback. */
 const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,29}$/
@@ -107,7 +105,14 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
   const errorSuggestsLogin = mode === 'register' && /already taken/i.test(error)
 
   const fieldClass =
-    'w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 text-[16px] text-white/95 outline-none placeholder:text-white/25 transition-colors focus:border-accent/60 focus:bg-white/[0.06]'
+    'w-full rounded-[16px] border border-white/[0.1] bg-white/[0.06] px-4 text-[16px] text-[#F5F5F7] outline-none placeholder:text-white/25 transition-colors focus:border-accent/60 focus:bg-white/[0.08]'
+
+  const subtitle =
+    mode === 'welcome'
+      ? 'Your shelf, synced across devices'
+      : mode === 'login'
+        ? 'Welcome back'
+        : 'Create your Perry Hub ID'
 
   return (
     <div
@@ -119,13 +124,24 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
         paddingRight: 'max(1rem, env(safe-area-inset-right))',
       }}
     >
-      {/* Ambient accent glow */}
+      {/* Slow aurora glow on the black cover */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
         <div
-          className="absolute -top-32 left-1/2 h-80 w-[28rem] -translate-x-1/2 rounded-full blur-[110px]"
-          style={{ background: 'rgb(var(--accent-rgb) / 0.20)' }}
+          className="aurora-blob absolute -top-44 left-1/2 h-[30rem] w-[30rem] -translate-x-1/2 rounded-full blur-[120px]"
+          style={{ background: 'radial-gradient(circle, rgb(var(--accent-rgb) / 0.42) 0%, transparent 66%)' }}
         />
-        <div className="absolute -bottom-32 right-[-20%] h-72 w-72 rounded-full bg-[#ff8c42]/[0.08] blur-[100px]" />
+        <div
+          className="aurora-blob absolute -bottom-48 -left-24 h-[24rem] w-[24rem] rounded-full blur-[110px]"
+          style={{ background: 'radial-gradient(circle, rgba(181,140,255,0.3) 0%, transparent 66%)', animationDelay: '-6s' }}
+        />
+        <div
+          className="aurora-blob absolute -right-24 top-1/3 h-[22rem] w-[22rem] rounded-full blur-[110px]"
+          style={{ background: 'radial-gradient(circle, rgba(48,209,88,0.18) 0%, transparent 66%)', animationDelay: '-11s' }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{ background: 'radial-gradient(ellipse at 50% 32%, transparent 0%, rgba(5,5,6,0.6) 72%)' }}
+        />
       </div>
 
       <motion.div
@@ -134,248 +150,222 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
         className="relative m-auto w-full max-w-[400px]"
       >
-        <div className="card rounded-[28px] px-5 py-7 sm:px-7 sm:py-8">
-          {/* Brand */}
-          <div className="mb-7 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[16px] border border-accent/35 bg-accent/15">
-              <span className="text-[26px] leading-none text-accent" style={{ fontFamily: display }}>
-                P
-              </span>
-            </div>
-            <h1
-              className="text-[30px] leading-none tracking-[0.16em] text-white"
-              style={{ fontFamily: display }}
-            >
-              PERRY <span className="text-accent">HUB</span>
-            </h1>
-            <p
-              className="mt-2.5 text-[10px] uppercase tracking-[0.2em] text-white/40"
-              style={{ fontFamily: mono }}
-            >
-              {mode === 'welcome'
-                ? 'Your shelf, synced across devices'
-                : mode === 'login'
-                  ? 'Welcome back'
-                  : 'Create your Perry Hub ID'}
+        {/* Brand bug */}
+        <div className="flex flex-col items-center px-2 pb-7 pt-4 text-center">
+          <BrandMark size={88} />
+          <h1 className="mt-5 text-[34px] font-semibold leading-none tracking-[-0.035em] text-[#F5F5F7]">
+            Perry Hub
+          </h1>
+          <p className="mt-2.5 text-[14px] font-medium text-white/50">{subtitle}</p>
+        </div>
+
+        {/* Guest data hand-off notice */}
+        {pendingGuestData && (
+          <div
+            role="status"
+            className="glass-row mb-5 flex items-start gap-2.5 rounded-[18px] px-4 py-3"
+          >
+            <Icon icon={Bookmark} size="sm" className="mt-0.5 text-accent" />
+            <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-white/70">
+              Your guest bookmarks, recents and settings are saved on this device — sign in or create an ID to carry them over.
             </p>
           </div>
+        )}
 
-          {/* Guest data hand-off notice */}
-          {pendingGuestData && (
-            <div
-              role="status"
-              className="mb-5 flex items-start gap-2.5 rounded-2xl border border-accent/25 bg-accent/[0.08] px-3.5 py-3"
+        {/* Welcome mode */}
+        {mode === 'welcome' && (
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="btn-primary press w-full text-[15px] outline-offset-4"
             >
-              <Icon icon={Bookmark} size="sm" className="mt-0.5 text-accent" />
-              <p className="min-w-0 flex-1 text-[12px] leading-snug text-white/75">
-                Your guest bookmarks, recents and settings are saved on this device — sign in or create an ID to carry them over.
-              </p>
-            </div>
-          )}
-
-          {/* Welcome mode */}
-          {mode === 'welcome' && (
-            <div className="flex flex-col gap-3">
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="press flex min-h-[52px] w-full items-center justify-center rounded-2xl bg-accent px-4 text-[14px] font-semibold text-accent-ink outline-offset-2"
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('register')}
-                className="press flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-white/[0.09] bg-white/[0.04] px-4 text-[14px] font-semibold text-white/90 outline-offset-2 hover:bg-white/[0.07]"
-              >
-                Create ID
-              </button>
-
-              <div className="my-2 flex items-center gap-3">
-                <span aria-hidden="true" className="h-px flex-1 bg-white/[0.07]" />
-                <span className="text-[9.5px] uppercase tracking-[0.18em] text-white/30" style={{ fontFamily: mono }}>
-                  or
-                </span>
-                <span aria-hidden="true" className="h-px flex-1 bg-white/[0.07]" />
-              </div>
-
-              <button
-                type="button"
-                onClick={onGuest}
-                className="press-sm flex min-h-[48px] w-full items-center justify-center rounded-2xl px-4 text-[12.5px] font-medium text-white/65 outline-offset-2 hover:text-white"
-              >
-                Continue as guest
-              </button>
-              <p className="text-center text-[11px] leading-relaxed text-white/35">
-                Guest progress stays on this device. Create an ID to keep bookmarks and
-                settings in sync.
-              </p>
-            </div>
-          )}
-
-          {/* Login / Register mode */}
-          {(mode === 'login' || mode === 'register') && (
-            <form
-              className="flex flex-col gap-4"
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault()
-                handleSubmit()
-              }}
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('register')}
+              className="btn-glass press w-full text-[15px] outline-offset-4"
             >
-              <div>
-                <label
-                  htmlFor="auth-id"
-                  className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.16em] text-white/45"
-                  style={{ fontFamily: mono }}
-                >
-                  Perry Hub ID
-                </label>
+              Create ID
+            </button>
+
+            <div className="my-2 flex items-center gap-3">
+              <span aria-hidden="true" className="h-px flex-1 bg-white/[0.08]" />
+              <span className="text-[12px] font-medium text-white/30">or</span>
+              <span aria-hidden="true" className="h-px flex-1 bg-white/[0.08]" />
+            </div>
+
+            <button
+              type="button"
+              onClick={onGuest}
+              className="press-sm flex min-h-[48px] w-full items-center justify-center rounded-full px-4 text-[14px] font-medium text-white/65 outline-offset-2 hover:text-white"
+            >
+              Continue as guest
+            </button>
+            <p className="px-4 text-center text-[12px] leading-relaxed text-white/35">
+              Guest progress stays on this device. Create an ID to keep bookmarks and
+              settings in sync.
+            </p>
+          </div>
+        )}
+
+        {/* Login / Register mode */}
+        {(mode === 'login' || mode === 'register') && (
+          <form
+            className="flex flex-col gap-4"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleSubmit()
+            }}
+          >
+            <div>
+              <label
+                htmlFor="auth-id"
+                className="mb-1.5 block px-1 text-[12.5px] font-medium text-white/50"
+              >
+                Perry Hub ID
+              </label>
+              <input
+                ref={idRef}
+                id="auth-id"
+                type="text"
+                value={id}
+                onChange={(e) => {
+                  setId(e.target.value)
+                  if (error) setError('')
+                }}
+                placeholder="your-id"
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="username"
+                spellCheck={false}
+                enterKeyHint="next"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    passwordRef.current?.focus()
+                  }
+                }}
+                aria-describedby={mode === 'register' ? 'auth-id-hint' : undefined}
+                aria-invalid={!!error && error.toLowerCase().includes('id')}
+                className={`${fieldClass} min-h-[52px]`}
+              />
+              {mode === 'register' && (
+                <p id="auth-id-hint" className="mt-1.5 px-1 text-[12px] leading-snug text-white/40">
+                  3–30 characters — letters, numbers, dots, underscores or hyphens. No spaces or @.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="auth-password"
+                className="mb-1.5 block px-1 text-[12.5px] font-medium text-white/50"
+              >
+                Password
+              </label>
+              <div className="relative">
                 <input
-                  ref={idRef}
-                  id="auth-id"
-                  type="text"
-                  value={id}
+                  ref={passwordRef}
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
                   onChange={(e) => {
-                    setId(e.target.value)
+                    setPassword(e.target.value)
                     if (error) setError('')
                   }}
-                  placeholder="your-id"
+                  placeholder={mode === 'register' ? 'At least 6 characters' : 'Your password'}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  autoComplete="username"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      passwordRef.current?.focus()
-                    }
-                  }}
-                  aria-describedby={mode === 'register' ? 'auth-id-hint' : undefined}
-                  aria-invalid={!!error && error.toLowerCase().includes('id')}
-                  className={`${fieldClass} min-h-[52px]`}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  enterKeyHint="done"
+                  aria-describedby={mode === 'register' ? 'auth-password-hint' : undefined}
+                  className={`${fieldClass} min-h-[52px] pr-14`}
                 />
-                {mode === 'register' && (
-                  <p id="auth-id-hint" className="mt-1.5 px-1 text-[11.5px] leading-snug text-white/40">
-                    3–30 characters — letters, numbers, dots, underscores or hyphens. No spaces or @.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="auth-password"
-                  className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.16em] text-white/45"
-                  style={{ fontFamily: mono }}
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="press absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white/45 hover:text-white"
                 >
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    ref={passwordRef}
-                    id="auth-password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value)
-                      if (error) setError('')
-                    }}
-                    placeholder={mode === 'register' ? 'At least 6 characters' : 'Your password'}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    enterKeyHint="done"
-                    aria-describedby={mode === 'register' ? 'auth-password-hint' : undefined}
-                    className={`${fieldClass} min-h-[52px] pr-14`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    aria-pressed={showPassword}
-                    className="press absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-white/45 hover:text-white"
-                  >
-                    <Icon icon={showPassword ? EyeOff : Eye} size="md" />
-                  </button>
-                </div>
-                {mode === 'register' && (
-                  <p id="auth-password-hint" className="mt-1.5 px-1 text-[11.5px] leading-snug text-white/40">
-                    At least 6 characters.
-                  </p>
-                )}
+                  <Icon icon={showPassword ? EyeOff : Eye} size="md" />
+                </button>
               </div>
-
-              {error && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-2xl border border-[#f87171]/25 bg-[#f87171]/10 px-3.5 py-3"
-                >
-                  <Icon icon={CircleAlert} size="md" className="mt-0.5 text-[#fca5a5]" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[12.5px] font-medium leading-snug text-[#fecaca]">{error}</p>
-                    {errorSuggestsLogin && (
-                      <button
-                        type="button"
-                        onClick={() => switchMode('login')}
-                        className="press-sm mt-2 inline-flex min-h-[36px] items-center rounded-lg text-[12px] font-semibold text-accent underline underline-offset-2"
-                      >
-                        Log in with this ID instead
-                      </button>
-                    )}
-                  </div>
-                </div>
+              {mode === 'register' && (
+                <p id="auth-password-hint" className="mt-1.5 px-1 text-[12px] leading-snug text-white/40">
+                  At least 6 characters.
+                </p>
               )}
+            </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className={`press mt-1 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-[14px] font-semibold outline-offset-2 ${
-                  loading
-                    ? 'cursor-not-allowed bg-accent/40 text-accent-ink/70'
-                    : 'bg-accent text-accent-ink'
-                }`}
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-[18px] border border-[#FF453A]/25 bg-[#FF453A]/10 px-4 py-3"
               >
-                {loading && (
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-                  />
-                )}
-                {loading
-                  ? mode === 'login'
-                    ? 'Signing in…'
-                    : 'Creating ID…'
-                  : mode === 'login'
-                    ? 'Sign in'
-                    : 'Create ID'}
-              </button>
-
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  className="press-sm flex min-h-[44px] items-center rounded-lg px-1 text-[12px] text-white/50 hover:text-white"
-                >
-                  ← Back
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-                  className="press-sm flex min-h-[44px] items-center rounded-lg px-1 text-[12px] font-medium text-accent hover:opacity-80"
-                >
-                  {mode === 'login' ? 'New here? Create ID' : 'Already have an ID? Sign in'}
-                </button>
+                <Icon icon={CircleAlert} size="md" className="mt-0.5 text-[#FF8A80]" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium leading-snug text-[#FFB4AE]">{error}</p>
+                  {errorSuggestsLogin && (
+                    <button
+                      type="button"
+                      onClick={() => switchMode('login')}
+                      className="press-sm mt-2 inline-flex min-h-[36px] items-center rounded-lg text-[12.5px] font-semibold text-accent underline underline-offset-2"
+                    >
+                      Log in with this ID instead
+                    </button>
+                  )}
+                </div>
               </div>
-            </form>
-          )}
-        </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn-primary press mt-1 w-full text-[15px] outline-offset-4"
+            >
+              {loading && (
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                />
+              )}
+              {loading
+                ? mode === 'login'
+                  ? 'Signing in…'
+                  : 'Creating ID…'
+                : mode === 'login'
+                  ? 'Sign in'
+                  : 'Create ID'}
+            </button>
+
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleBack}
+                className="press-sm flex min-h-[44px] items-center rounded-full px-2 text-[13px] text-white/50 hover:text-white"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+                className="press-sm flex min-h-[44px] items-center rounded-full px-2 text-[13px] font-medium text-accent hover:opacity-80"
+              >
+                {mode === 'login' ? 'New here? Create ID' : 'Already have an ID? Sign in'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {mode !== 'welcome' && (
           <button
             type="button"
             onClick={onGuest}
-            className="press-sm mx-auto mt-4 flex min-h-[44px] items-center rounded-lg px-3 text-[12px] text-white/45 hover:text-white/80"
+            className="press-sm mx-auto mt-4 flex min-h-[44px] items-center rounded-full px-3 text-[13px] text-white/45 hover:text-white/80"
           >
             Continue as guest instead
           </button>

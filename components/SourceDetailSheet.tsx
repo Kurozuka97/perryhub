@@ -10,11 +10,10 @@ import {
   type SourceHealthStatus,
 } from '@/lib/source-health'
 import { domainOf, timeAgo } from '@/lib/format'
-import { SITE_ICON_SIZES } from '@/lib/site-icon'
-import { Bookmark, ExternalLink, Pencil, Play, Trash2, X } from 'lucide-react'
+import { Bookmark, ExternalLink, Pencil, Play, Trash2, X, type LucideIcon } from 'lucide-react'
 import { useDialog } from '@/hooks/useDialog'
 import Icon from './Icon'
-import SourceIcon from './SourceIcon'
+import CoverField from './CoverField'
 
 export type DetailOrigin = Tab | 'bookmarks' | 'recents' | 'mysites'
 
@@ -37,14 +36,88 @@ interface Props {
 }
 
 const HEALTH: Record<SourceHealthStatus, { dot: string; text: string; label: string; hint: string }> = {
-  checking: { dot: '#60a5fa', text: 'rgba(238,247,247,0.7)', label: 'Checking availability…', hint: 'Probing the source without loading the page.' },
-  ok: { dot: '#4ade80', text: '#4ade80', label: 'Reachable', hint: 'Responded quickly — should open fine.' },
-  slow: { dot: '#fb923c', text: '#fb923c', label: 'Slow response', hint: 'The site is taking a while to answer.' },
-  blocked: { dot: '#facc15', text: '#facc15', label: 'Blocks embedding', hint: 'Use Open in New Tab to visit it directly.' },
-  dead: { dot: '#f87171', text: '#f87171', label: 'Unreachable right now', hint: 'The site did not respond — it may be down.' },
+  checking: { dot: '#8FB0FF', text: 'rgba(245,245,247,0.75)', label: 'Checking availability…', hint: 'Probing the source without loading the page.' },
+  ok: { dot: '#30D158', text: '#30D158', label: 'Reachable', hint: 'Responded quickly — should open fine.' },
+  slow: { dot: '#FF9F0A', text: '#FF9F0A', label: 'Slow response', hint: 'The site is taking a while to answer.' },
+  blocked: { dot: '#FFD60A', text: '#FFD60A', label: 'Blocks embedding', hint: 'Use Open in New Tab to visit it directly.' },
+  dead: { dot: '#FF453A', text: '#FF453A', label: 'Unreachable right now', hint: 'The site did not respond — it may be down.' },
 }
 
 const mono = 'var(--font-mono), monospace'
+
+function MetaChip({
+  children,
+  color,
+  tint,
+}: {
+  children: React.ReactNode
+  color?: string
+  tint?: string
+}) {
+  return (
+    <span
+      className="rounded-full border px-2.5 py-1 text-[11px] font-medium"
+      style={
+        color
+          ? { color, background: tint || `${color}1a`, borderColor: `${color}40` }
+          : { color: 'rgba(245,245,247,0.65)', background: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.08)' }
+      }
+    >
+      {children}
+    </span>
+  )
+}
+
+function SecondaryAction({
+  icon,
+  label,
+  ariaLabel,
+  onClick,
+  active = false,
+  danger = false,
+  disabled = false,
+  pressed,
+  fill = false,
+  live = false,
+}: {
+  icon: LucideIcon
+  label: string
+  ariaLabel?: string
+  onClick: () => void
+  active?: boolean
+  danger?: boolean
+  disabled?: boolean
+  pressed?: boolean
+  fill?: boolean
+  live?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      aria-pressed={pressed}
+      aria-live={live ? 'polite' : undefined}
+      className="press group flex min-h-[68px] w-[76px] flex-col items-center gap-1.5 rounded-2xl outline-offset-2 disabled:opacity-40"
+    >
+      <span
+        aria-hidden="true"
+        className="glass flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] text-white/85 transition-colors group-hover:bg-white/[0.1]"
+        style={
+          danger
+            ? { borderColor: 'rgba(255,69,58,0.5)', background: 'rgba(255,69,58,0.16)', color: '#FF8A80' }
+            : active
+              ? { borderColor: 'rgb(var(--accent-rgb) / 0.5)', background: 'rgb(var(--accent-rgb) / 0.16)', color: 'var(--accent)' }
+              : undefined
+        }
+      >
+        <Icon icon={icon} size="md" fill={fill ? 'currentColor' : 'none'} strokeWidth={fill ? 2 : undefined} />
+      </span>
+      <span className="text-center text-[11px] font-medium leading-[1.2] text-white/60">{label}</span>
+    </button>
+  )
+}
 
 function SheetContent({
   source,
@@ -191,264 +264,215 @@ function SheetContent({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 36, scale: 0.98 }}
         transition={{ type: 'spring', damping: 32, stiffness: 380 }}
-        className="relative w-full md:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain outline-none rounded-t-[28px] md:rounded-[28px] bg-surface border-t md:border border-white/[0.09] shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
-        style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom))' }}
+        className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[32px] border-t border-white/[0.09] bg-[var(--surface-solid)] shadow-tv-lg outline-none md:max-w-md md:rounded-[32px] md:border"
       >
-        {/* Drag handle (mobile) */}
-        <div aria-hidden="true" className="md:hidden flex justify-center pt-2.5 pb-1">
-          <div className="h-1 w-10 rounded-full bg-white/20" />
-        </div>
-
-        {/* Close */}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close details"
-          className="press absolute top-3 right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] border border-white/[0.08] text-white/70 hover:text-white"
-        >
-          <Icon icon={X} size="sm" />
-        </button>
-
-        {/* Hero */}
-        <div className="px-5 pt-3 pb-1">
-          <div className="flex items-start gap-4">
-            <SourceIcon
-              pkg={source.pkg}
-              iconUrl={source.iconUrl}
-              url={hasUrl ? url : undefined}
-              emoji={source.emoji}
-              name={name}
-              size={SITE_ICON_SIZES.hero}
-            />
-            <div className="min-w-0 flex-1 pr-10 pt-0.5">
-              <h2 className="text-[20px] font-semibold leading-tight text-white/95 break-words">{name}</h2>
-              <p className="mt-1 truncate text-[11.5px] text-white/45" style={{ fontFamily: mono }}>{domain}</p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-1.5">
-            {meta && (
-              <span
-                className="rounded-full px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.1em]"
-                style={{ fontFamily: mono, color: meta.color, background: `${meta.color}1f`, border: `1px solid ${meta.color}40` }}
-              >
-                {meta.label}
-              </span>
-            )}
-            {lang && (
-              <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[9.5px] uppercase tracking-[0.1em] text-white/60" style={{ fontFamily: mono }}>
-                {lang}
-              </span>
-            )}
-            {source.version && (
-              <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[9.5px] uppercase tracking-[0.1em] text-white/45" style={{ fontFamily: mono }}>
-                v{source.version}
-              </span>
-            )}
-            {source.nsfw ? (
-              <span className="rounded-full border border-[#ff8c42]/30 bg-[#ff8c42]/15 px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[#ff8c42]" style={{ fontFamily: mono }}>
-                18+
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Availability */}
-        <div className="mx-5 mt-4 flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.035] px-4 py-3">
-          <span
-            aria-hidden="true"
-            className="h-2 w-2 shrink-0 rounded-full"
-            style={{
-              background: b.dot,
-              boxShadow: health === 'ok' || health === 'checking' ? `0 0 8px ${b.dot}80` : 'none',
-              animation: health === 'checking' ? 'pulse 1.2s ease-in-out infinite' : undefined,
-            }}
+        {/* Full-bleed Cover Field hero */}
+        <div className="relative shrink-0">
+          <CoverField
+            name={name}
+            url={hasUrl ? url : undefined}
+            pkg={source.pkg}
+            iconUrl={source.iconUrl}
+            emoji={source.emoji}
+            aspect="wide"
+            iconSize={96}
+            className="rounded-none"
           />
-          <div className="min-w-0 flex-1">
-            <p className="text-[9.5px] uppercase tracking-[0.16em] text-white/35" style={{ fontFamily: mono }}>Availability</p>
-            <p className="mt-0.5 truncate text-[13px] font-medium" style={{ color: b.text }} aria-live="polite">{b.label}</p>
-            <p className="truncate text-[11px] text-white/35">
-              {b.hint}
-              {checkedAt && health !== 'checking'
-                ? ` · checked ${timeAgo(new Date(checkedAt).toISOString())}`
-                : ''}
-            </p>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20"
+            style={{ background: 'linear-gradient(to top, var(--surface-solid) 8%, transparent)' }}
+          />
+          <div aria-hidden="true" className="absolute left-1/2 top-2.5 z-20 flex -translate-x-1/2 md:hidden">
+            <div className="h-1 w-10 rounded-full bg-white/40" />
           </div>
-          {health !== 'checking' && hasUrl && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close details"
+            className="press glass absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.14] text-white/85 hover:text-white"
+          >
+            <Icon icon={X} size="sm" />
+          </button>
+        </div>
+
+        {/* Scrollable body */}
+        <div
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1"
+          style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}
+        >
+          <h2 className="break-words text-[22px] font-semibold leading-tight tracking-[-0.025em] text-[#F5F5F7]">
+            {name}
+          </h2>
+          <p className="mt-1 truncate text-[12px] text-white/45" style={{ fontFamily: mono }}>
+            {domain}
+          </p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {meta && <MetaChip color={meta.color}>{meta.label}</MetaChip>}
+            {lang && <MetaChip>{lang}</MetaChip>}
+            {source.version && <MetaChip>v{source.version}</MetaChip>}
+            {source.nsfw ? <MetaChip color="#FFB86B">18+</MetaChip> : null}
+          </div>
+
+          {/* Availability */}
+          <div className="glass-row mt-4 flex items-center gap-3 rounded-[18px] px-4 py-3">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{
+                background: b.dot,
+                boxShadow: health === 'ok' || health === 'checking' ? `0 0 8px ${b.dot}80` : 'none',
+                animation: health === 'checking' ? 'pulse 1.2s ease-in-out infinite' : undefined,
+              }}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-[11.5px] font-medium text-white/40">Availability</p>
+              <p className="mt-0.5 truncate text-[13.5px] font-semibold" style={{ color: b.text }} aria-live="polite">
+                {b.label}
+              </p>
+              <p className="truncate text-[11.5px] text-white/35">
+                {b.hint}
+                {checkedAt && health !== 'checking'
+                  ? ` · checked ${timeAgo(new Date(checkedAt).toISOString())}`
+                  : ''}
+              </p>
+            </div>
+            {health !== 'checking' && hasUrl && (
+              <button
+                type="button"
+                onClick={handleRecheck}
+                className="btn-glass press-sm min-h-[40px] shrink-0 px-3.5 text-[12px]"
+              >
+                Recheck
+              </button>
+            )}
+          </div>
+
+          {/* Description */}
+          <p className="mt-4 text-[13.5px] leading-relaxed text-white/55">{description}</p>
+
+          {/* Progress note — only for entries on the Up Next shelf */}
+          {origin === 'recents' && onSaveRecentNote && hasUrl && (
+            <form
+              className="glass-row mt-4 rounded-[18px] p-3.5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void handleSaveNote()
+              }}
+            >
+              <label
+                htmlFor="recent-progress-note"
+                className="block px-0.5 text-[12px] font-medium text-white/45"
+              >
+                Progress note
+              </label>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  id="recent-progress-note"
+                  type="text"
+                  value={note}
+                  onChange={(e) => {
+                    setNote(e.target.value.slice(0, 60))
+                    if (noteState !== 'idle') setNoteState('idle')
+                  }}
+                  placeholder="e.g. Ch. 42 · S2 E5"
+                  maxLength={60}
+                  autoCapitalize="sentences"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  className="min-h-[44px] min-w-0 flex-1 rounded-full border border-white/[0.08] bg-white/[0.05] px-4 text-[16px] text-[#F5F5F7] outline-none placeholder:text-white/25 focus:border-accent/55"
+                />
+                <button
+                  type="submit"
+                  disabled={noteState === 'saving'}
+                  className="btn-primary press-sm min-h-[44px] shrink-0 px-5 text-[13.5px] disabled:opacity-60"
+                >
+                  {noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : 'Save'}
+                </button>
+              </div>
+              <p className="mt-1.5 px-0.5 text-[11.5px] leading-snug text-white/35" aria-live="polite">
+                {noteState === 'error'
+                  ? 'Could not save the note — try again.'
+                  : 'Shown on your Up Next shelf so you know where you left off.'}
+              </p>
+            </form>
+          )}
+
+          {/* Actions: white primary capsule + circular glass secondaries */}
+          <div className="mt-5 space-y-3">
             <button
               type="button"
-              onClick={handleRecheck}
-              className="press min-h-[40px] shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-[10px] uppercase tracking-[0.12em] text-white/60 hover:text-white"
-              style={{ fontFamily: mono }}
+              onClick={primaryExternal ? handleExternal : handleEmbedded}
+              disabled={!hasUrl}
+              className="btn-primary press w-full disabled:opacity-40"
             >
-              Recheck
+              {primaryExternal ? (
+                <>
+                  <Icon icon={ExternalLink} size="sm" /> Open in New Tab
+                </>
+              ) : (
+                <>
+                  <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} /> Open embedded
+                </>
+              )}
             </button>
-          )}
-        </div>
 
-        {/* Description */}
-        <p className="mt-4 px-5 text-[13.5px] leading-relaxed text-white/60">{description}</p>
-
-        {/* Progress note — only for entries on the Continue shelf */}
-        {origin === 'recents' && onSaveRecentNote && hasUrl && (
-          <form
-            className="mx-5 mt-4 rounded-2xl border border-white/[0.06] bg-white/[0.035] p-3.5"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void handleSaveNote()
-            }}
-          >
-            <label
-              htmlFor="recent-progress-note"
-              className="block px-0.5 text-[9.5px] uppercase tracking-[0.16em] text-white/35"
-              style={{ fontFamily: mono }}
-            >
-              Progress note
-            </label>
-            <div className="mt-2 flex items-center gap-2">
-              <input
-                id="recent-progress-note"
-                type="text"
-                value={note}
-                onChange={(e) => {
-                  setNote(e.target.value.slice(0, 60))
-                  if (noteState !== 'idle') setNoteState('idle')
-                }}
-                placeholder="e.g. Ch. 42 · S2 E5"
-                maxLength={60}
-                autoCapitalize="sentences"
-                autoComplete="off"
-                enterKeyHint="done"
-                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-[16px] text-white/95 outline-none placeholder:text-white/25 focus:border-accent/50"
-              />
-              <button
-                type="submit"
-                disabled={noteState === 'saving'}
-                className="press flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-accent-ink disabled:opacity-60"
-              >
-                {noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : 'Save'}
-              </button>
-            </div>
-            <p className="mt-1.5 px-0.5 text-[11px] leading-snug text-white/35" aria-live="polite">
-              {noteState === 'error'
-                ? 'Could not save the note — try again.'
-                : 'Shown on your Continue shelf so you know where you left off.'}
-            </p>
-          </form>
-        )}
-
-        {/* Actions */}
-        <div className="mt-5 space-y-2.5 px-5">
-          {primaryExternal ? (
-            <>
-              <button
-                type="button"
-                onClick={handleExternal}
-                disabled={!hasUrl}
-                className="press flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-[14px] font-semibold text-accent-ink disabled:opacity-40"
-              >
-                <Icon icon={ExternalLink} size="sm" /> Open in New Tab
-              </button>
-              <div className="flex items-stretch gap-2.5">
-                <button
-                  type="button"
+            <div className="flex items-start justify-center gap-4">
+              {primaryExternal ? (
+                <SecondaryAction
+                  icon={Play}
+                  label="Embedded"
+                  ariaLabel="Open embedded"
+                  fill
                   onClick={handleEmbedded}
                   disabled={!hasUrl}
-                  className="press card flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-medium text-white/80 disabled:opacity-40"
-                >
-                  <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} /> Open embedded
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onBookmark(source)}
-                  disabled={!hasUrl}
-                  aria-pressed={bookmarked}
-                  aria-label={bookmarked ? 'Remove bookmark' : 'Add bookmark'}
-                  className={`press flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-2xl border px-3.5 text-[12.5px] font-medium disabled:opacity-40 ${
-                    bookmarked
-                      ? 'border-accent/40 bg-accent/15 text-accent'
-                      : 'border-white/[0.08] bg-white/[0.04] text-white/70'
-                  }`}
-                >
-                  <Icon icon={Bookmark} size="sm" fill={bookmarked ? 'currentColor' : 'none'} strokeWidth={2} />
-                  <span>{bookmarked ? 'Saved' : 'Save'}</span>
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={handleEmbedded}
-                disabled={!hasUrl}
-                className="press flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-[14px] font-semibold text-accent-ink disabled:opacity-40"
-              >
-                <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} /> Open embedded
-              </button>
-              <div className="flex items-stretch gap-2.5">
-                <button
-                  type="button"
+                />
+              ) : (
+                <SecondaryAction
+                  icon={ExternalLink}
+                  label="New tab"
+                  ariaLabel="Open in New Tab"
                   onClick={handleExternal}
                   disabled={!hasUrl}
-                  className="press card flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-medium text-white/80 disabled:opacity-40"
-                >
-                  <Icon icon={ExternalLink} size="sm" /> Open in New Tab
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onBookmark(source)}
-                  disabled={!hasUrl}
-                  aria-pressed={bookmarked}
-                  aria-label={bookmarked ? 'Remove bookmark' : 'Add bookmark'}
-                  className={`press flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-2xl border px-3.5 text-[12.5px] font-medium disabled:opacity-40 ${
-                    bookmarked
-                      ? 'border-accent/40 bg-accent/15 text-accent'
-                      : 'border-white/[0.08] bg-white/[0.04] text-white/70'
-                  }`}
-                >
-                  <Icon icon={Bookmark} size="sm" fill={bookmarked ? 'currentColor' : 'none'} strokeWidth={2} />
-                  <span>{bookmarked ? 'Saved' : 'Save'}</span>
-                </button>
-              </div>
-            </>
-          )}
-          {origin === 'mysites' && savedSite && (onEditSite || onRemoveSite) && (
-            <div className="flex items-stretch gap-2.5">
-              {onEditSite && (
-                <button
-                  type="button"
+                />
+              )}
+              <SecondaryAction
+                icon={Bookmark}
+                label={bookmarked ? 'Saved' : 'Save'}
+                onClick={() => onBookmark(source)}
+                disabled={!hasUrl}
+                pressed={bookmarked}
+                active={bookmarked}
+                fill={bookmarked}
+              />
+              {origin === 'mysites' && savedSite && onEditSite && (
+                <SecondaryAction
+                  icon={Pencil}
+                  label="Edit site"
                   onClick={() => {
                     onEditSite(savedSite)
                     onClose()
                   }}
-                  className="press card flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-medium text-white/80"
-                >
-                  <Icon icon={Pencil} size="sm" />
-                  Edit site
-                </button>
+                />
               )}
-              {onRemoveSite && (
-                <button
-                  type="button"
+              {origin === 'mysites' && savedSite && onRemoveSite && (
+                <SecondaryAction
+                  icon={Trash2}
+                  label={confirmRemove ? 'Tap again to remove' : 'Remove site'}
                   onClick={handleRemoveSite}
-                  aria-live="polite"
-                  className={`press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border px-3 text-[12.5px] font-medium transition-colors ${
-                    confirmRemove
-                      ? 'border-[#f87171]/50 bg-[#f87171]/15 text-[#fecaca]'
-                      : 'border-white/[0.08] bg-white/[0.04] text-white/65'
-                  }`}
-                >
-                  <Icon icon={Trash2} size="sm" />
-                  {confirmRemove ? 'Tap again to remove' : 'Remove site'}
-                </button>
+                  danger={confirmRemove}
+                  live
+                />
               )}
             </div>
-          )}
-          {!hasUrl && (
-            <p className="pt-1 text-center text-[11px]" style={{ fontFamily: mono, color: '#f87171' }}>
-              No valid link is available for this source.
-            </p>
-          )}
+
+            {!hasUrl && (
+              <p className="pt-1 text-center text-[11.5px]" style={{ fontFamily: mono, color: '#FF6961' }}>
+                No valid link is available for this source.
+              </p>
+            )}
+          </div>
         </div>
       </motion.div>
     </>
@@ -471,7 +495,7 @@ export default function SourceDetailSheet(props: Props) {
   return createPortal(
     <AnimatePresence>
       {source && (
-        <div className="fixed inset-0 z-[150] flex items-end md:items-center justify-center md:p-6">
+        <div className="fixed inset-0 z-[150] flex items-end justify-center md:items-center md:p-6">
           <SheetContent key={key} {...props} source={source} />
         </div>
       )}

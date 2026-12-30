@@ -3,8 +3,6 @@ import { RotateCw } from 'lucide-react'
 import { PULL_THRESHOLD } from '@/hooks/usePullToRefresh'
 import Icon from './Icon'
 
-const mono = 'var(--font-mono), monospace'
-
 /** Visual indicator for the pull-to-refresh gesture (Home + Vault). */
 export default function PullIndicator({ pull, refreshing }: { pull: number; refreshing: boolean }) {
   if (pull <= 0 && !refreshing) return null
@@ -13,8 +11,11 @@ export default function PullIndicator({ pull, refreshing }: { pull: number; refr
   return (
     <div
       aria-live="polite"
-      className="flex items-center justify-center gap-2 overflow-hidden text-[10px] uppercase tracking-[0.16em] text-white/45"
-      style={{ height: refreshing ? 44 : Math.max(0, pull), fontFamily: mono }}
+      className="flex items-center justify-center gap-2 overflow-hidden text-[12px] font-medium"
+      style={{
+        height: refreshing ? 44 : Math.max(0, pull),
+        color: refreshing || ready ? 'var(--accent)' : 'rgba(245,245,247,0.45)',
+      }}
     >
       <Icon
         icon={RotateCw}

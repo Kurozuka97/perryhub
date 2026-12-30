@@ -86,12 +86,11 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`press-sm flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[10.5px] uppercase tracking-[0.08em] ${
+      className={`press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-[12.5px] font-medium transition-colors ${
         active
-          ? 'border-transparent bg-accent font-semibold text-accent-ink'
-          : 'border-white/[0.08] bg-white/[0.03] text-white/60'
+          ? 'border-accent/45 bg-accent/15 text-accent'
+          : 'border-white/[0.08] bg-white/[0.04] text-white/60 hover:text-white'
       }`}
-      style={{ fontFamily: mono }}
     >
       {children}
     </button>
@@ -137,11 +136,11 @@ function ChannelRow({
   }, [channel.url, onVisible])
 
   const dotColor = streamStatus === 'live'
-    ? '#00ff88'
+    ? '#30D158'
     : streamStatus === 'dead'
-      ? '#f87171'
+      ? '#FF453A'
       : streamStatus === 'checking'
-        ? '#ff8c42'
+        ? '#FF9F0A'
         : 'rgba(255,255,255,0.25)'
 
   const dotLabel = streamStatus === 'live' ? 'Stream is live'
@@ -159,15 +158,16 @@ function ChannelRow({
       <button
         ref={ref}
         type="button"
+        data-card
         onClick={() => onPlay(channel)}
-        className={`press-sm card flex min-h-[68px] w-full items-center gap-3 rounded-2xl py-2.5 pl-3 text-left outline-offset-[-2px] ${
+        className={`glass-row press-sm flex min-h-[68px] w-full items-center gap-3 rounded-[20px] py-2.5 pl-3 text-left outline-offset-[-2px] ${
           reorder ? 'pr-[8.5rem]' : 'pr-12'
         }`}
       >
         {/* Logo (fallback glyph stays underneath if the logo fails to load) */}
         <span
           aria-hidden="true"
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.05] bg-white/[0.04] text-accent"
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-white/[0.1] bg-white/[0.06] text-accent"
         >
           <TabGlyph tab="iptv" size={18} />
           {channel.logo ? (
@@ -189,17 +189,20 @@ function ChannelRow({
 
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className="truncate text-[13.5px] font-semibold leading-snug text-white/90">{channel.name}</span>
+            <span className="truncate text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-[#F5F5F7]">
+              {channel.name}
+            </span>
             <span
               aria-hidden="true"
               className="h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-300"
               style={{
                 background: dotColor,
-                boxShadow: streamStatus === 'live' ? '0 0 6px rgba(0,255,136,0.7)' : 'none',
+                boxShadow: streamStatus === 'live' ? '0 0 8px rgba(48,209,88,0.85)' : 'none',
+                animation: streamStatus === 'checking' ? 'pulse 1.2s ease-in-out infinite' : undefined,
               }}
             />
           </span>
-          <span className="mt-0.5 block truncate text-[10.5px] text-white/45" style={{ fontFamily: mono }}>
+          <span className="mt-0.5 block truncate text-[10.5px] text-white/40" style={{ fontFamily: mono }}>
             {sub}
           </span>
           <span className="sr-only" aria-live="polite">{dotLabel}</span>
@@ -207,7 +210,7 @@ function ChannelRow({
       </button>
 
       {(reorder || onToggleFavorite) && (
-        <div className="absolute right-1 top-1/2 z-10 flex -translate-y-1/2 items-center">
+        <div className="absolute right-1.5 top-1/2 z-10 flex -translate-y-1/2 items-center">
           {reorder && (
             <>
               <button
@@ -215,7 +218,7 @@ function ChannelRow({
                 onClick={(e) => { e.stopPropagation(); reorder.onMove(reorder.index, -1) }}
                 disabled={reorder.index <= 0}
                 aria-label={`Move ${channel.name} up in favorites`}
-                className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 disabled:opacity-20"
+                className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 hover:bg-white/[0.06] hover:text-white disabled:opacity-20"
               >
                 <Icon icon={ChevronUp} size="md" />
               </button>
@@ -224,7 +227,7 @@ function ChannelRow({
                 onClick={(e) => { e.stopPropagation(); reorder.onMove(reorder.index, 1) }}
                 disabled={reorder.index >= reorder.total - 1}
                 aria-label={`Move ${channel.name} down in favorites`}
-                className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 disabled:opacity-20"
+                className="press flex h-11 w-11 items-center justify-center rounded-full text-white/60 hover:bg-white/[0.06] hover:text-white disabled:opacity-20"
               >
                 <Icon icon={ChevronDown} size="md" />
               </button>
@@ -236,7 +239,7 @@ function ChannelRow({
               onClick={(e) => { e.stopPropagation(); onToggleFavorite(channel.url) }}
               aria-label={favorite ? `Remove ${channel.name} from favourites` : `Add ${channel.name} to favourites`}
               aria-pressed={favorite}
-              className="press flex h-11 w-11 items-center justify-center rounded-full"
+              className="press flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/[0.06]"
             >
               <Icon
                 icon={Star}
@@ -367,9 +370,9 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       )}
 
       {/* Filter bar */}
-      <div className="shrink-0 space-y-2.5 border-b border-white/[0.05] px-4 pb-3 pt-1 md:px-8">
+      <div className="shrink-0 space-y-2.5 border-b border-white/[0.06] px-4 pb-3 pt-1 md:px-8">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
+          <div className="glass flex h-11 flex-1 items-center gap-2.5 rounded-full border border-white/[0.08] px-4 transition-colors focus-within:border-accent/55">
             <Icon icon={Search} size="sm" className="text-white/40" />
             <label htmlFor="iptv-search" className="sr-only">Search channels</label>
             <input
@@ -383,7 +386,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="search"
-              className="min-w-0 flex-1 bg-transparent text-white/90 outline-none placeholder:text-white/35"
+              className="min-w-0 flex-1 bg-transparent text-[#F5F5F7] outline-none placeholder:text-white/35"
               style={{ fontSize: 16 }}
             />
             {search && (
@@ -391,13 +394,17 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="Clear channel search"
-                className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
+                className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
               >
                 <Icon icon={X} size="sm" />
               </button>
             )}
           </div>
-          <span aria-live="polite" className="shrink-0 text-[10px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: mono }}>
+          <span
+            aria-live="polite"
+            className="shrink-0 text-[12px] font-medium text-white/40"
+            style={{ fontFamily: mono }}
+          >
             {filtered.length}
           </span>
         </div>
@@ -438,7 +445,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
         )}
       </div>
 
-      {/* Docked mini player — keeps playing while the list scrolls */}
+      {/* Floating PiP mini player — keeps playing while the list scrolls */}
       {activeChannel && !expanded && (
         <div className="shrink-0 px-4 pt-3 md:px-8">
           <MiniPlayer
@@ -465,31 +472,31 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
           </div>
         ) : error && channels.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center" role="alert">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-[#f87171]">
+            <div className="glass flex h-16 w-16 items-center justify-center rounded-full text-[#FF6961]">
               <TabGlyph tab="iptv" size={22} />
             </div>
-            <p className="mt-4 text-sm font-medium text-white/80">Failed to load channels</p>
-            <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">
+            <p className="mt-4 text-[15px] font-semibold text-[#F5F5F7]">Failed to load channels</p>
+            <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-white/45">
               The playlists could not be reached. Check your connection and try again.
             </p>
             <button
               type="button"
               onClick={() => void handleRetry()}
               disabled={retrying}
-              className="press mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-accent px-5 text-[12.5px] font-semibold text-accent-ink disabled:opacity-50"
+              className="btn-primary press mt-5 px-6 text-[14px] disabled:opacity-50"
             >
               {retrying ? 'Retrying…' : 'Retry'}
             </button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-accent/70">
+            <div className="glass flex h-16 w-16 items-center justify-center rounded-full text-accent/80">
               <Icon icon={Star} size="lg" fill={favOnly ? 'none' : 'currentColor'} />
             </div>
-            <p className="mt-4 text-sm font-medium text-white/80">
+            <p className="mt-4 text-[15px] font-semibold text-[#F5F5F7]">
               {favOnly && favorites.length === 0 ? 'No favorites yet' : 'No channels match'}
             </p>
-            <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">
+            <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-white/45">
               {favOnly && favorites.length === 0
                 ? 'Tap the star on any channel to keep it one tap away.'
                 : 'Try clearing the filters or searching for something else.'}
@@ -498,7 +505,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
               <button
                 type="button"
                 onClick={resetFilters}
-                className="press mt-4 inline-flex min-h-[44px] items-center rounded-full border border-white/[0.1] bg-white/[0.04] px-5 text-[12px] font-medium text-white/75"
+                className="btn-glass press mt-5 px-5 text-[13.5px]"
               >
                 Reset filters
               </button>
@@ -531,7 +538,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
             </div>
 
             {favOnly && favorites.length > 1 && onReorderFavorites && (
-              <p className="mt-3 text-center text-[9.5px] uppercase tracking-[0.12em] text-white/35" style={{ fontFamily: mono }}>
+              <p className="mt-3 text-center text-[11.5px] text-white/35">
                 Use the arrows on a channel to reorder favorites
               </p>
             )}
@@ -540,8 +547,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
               <button
                 type="button"
                 onClick={() => setLimit((l) => l + 200)}
-                className="press mt-5 min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[10.5px] uppercase tracking-[0.12em] text-accent"
-                style={{ fontFamily: mono }}
+                className="btn-glass press mt-5 w-full text-[13.5px] text-white/80"
               >
                 Load more — {filtered.length - limit} remaining
               </button>

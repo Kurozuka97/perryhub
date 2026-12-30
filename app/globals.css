@@ -3,52 +3,53 @@
 @tailwind utilities;
 
 :root {
-  --bg: #05090a;
-  --surface: #0b1415;
-  --surface-2: #112022;
-  --border: rgba(255, 255, 255, 0.07);
+  --bg: #050506;
+  --surface: rgba(28, 28, 30, 0.72);
+  --surface-solid: #111113;
+  --surface-2: #1c1c1f;
+  --glass: rgba(28, 28, 30, 0.72);
+  --glass-strong: rgba(16, 16, 18, 0.86);
+  --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
-  /* Image tiles get a slightly stronger hairline so they stay defined on AMOLED. */
-  --tile-border: rgba(255, 255, 255, 0.09);
+  /* Icon tiles get a slightly stronger hairline so they stay defined on AMOLED. */
+  --tile-border: rgba(255, 255, 255, 0.12);
   /* --accent-rgb is space-separated so Tailwind's rgb(... / <alpha>) works. */
-  --accent-rgb: 0 201 201;
+  --accent-rgb: 91 140 255;
   --accent: rgb(var(--accent-rgb));
-  --accent-ink: #031314;
+  --accent-ink: #060812;
   --accent-dim: rgb(var(--accent-rgb) / 0.15);
-  --orange: #ff8c42;
-  --text-primary: #eef7f7;
-  --text-secondary: #9fc4c4;
-  --text-muted: #5f8a8a;
+  --text-primary: #f5f5f7;
+  --text-secondary: rgba(245, 245, 247, 0.62);
+  --text-muted: rgba(245, 245, 247, 0.36);
+  --danger: #ff453a;
+  --success: #30d158;
+  --warning: #ff9f0a;
   /* Native controls (select menus, scrollbars, form widgets) render dark in Safari. */
   color-scheme: dark;
 }
 
-/* UI chrome accent — per-section colours (manga/anime/alt/iptv) stay fixed.
-   The page background carries a whisper of the accent so the browser chrome
-   (theme-color, kept in sync from lib/pwa.ts) blends into the app. */
-:root[data-accent='orange'] {
-  --accent-rgb: 255 140 66;
-  --accent-ink: #1c0d02;
-  --bg: #0a0705;
-  --surface: #130d08;
-  --surface-2: #1c130c;
+/* UI chrome accent — canvas stays neutral; accent is reserved for focus,
+   selection, active states and live indicators. */
+:root[data-accent='tangerine'] {
+  --accent-rgb: 255 159 10;
+  --accent-ink: #140b00;
 }
 
-:root[data-accent='violet'] {
-  --accent-rgb: 167 139 250;
-  --accent-ink: #130a26;
-  --bg: #08060c;
-  --surface: #100d17;
-  --surface-2: #181324;
+:root[data-accent='lilac'] {
+  --accent-rgb: 181 140 255;
+  --accent-ink: #0b0614;
 }
 
 /* True-black OLED background. */
 :root[data-amoled='true'] {
   --bg: #000000;
-  --surface: #0a0a0a;
-  --surface-2: #121212;
-  --border: rgba(255, 255, 255, 0.08);
-  --tile-border: rgba(255, 255, 255, 0.15);
+  --surface: rgba(22, 22, 24, 0.78);
+  --surface-solid: #0b0b0d;
+  --surface-2: #141416;
+  --glass: rgba(22, 22, 24, 0.78);
+  --glass-strong: rgba(8, 8, 10, 0.9);
+  --border: rgba(255, 255, 255, 0.1);
+  --tile-border: rgba(255, 255, 255, 0.16);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -65,7 +66,7 @@ body {
   min-height: 100%;
   background: var(--bg);
   color: var(--text-primary);
-  font-family: var(--font-body, 'Outfit'), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   /* Native-app feel: no rubber-band page behind the shell / pull-to-refresh. */
@@ -85,69 +86,225 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
-/* ── Shared UI primitives ──────────────────────────────────────────────── */
+/* ── Shared Living Room primitives ─────────────────────────────────────── */
 
 .app-shell {
   background: var(--bg);
   color: var(--text-primary);
 }
 
-/* Floating dock surface: blurred translucent top lets content peek underneath,
-   then fades into the page background so the bottom edge is part of the dock. */
-.dock-surface {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 32%, rgba(255, 255, 255, 0) 62%),
-    linear-gradient(180deg, rgba(17, 32, 34, 0.82) 0%, rgba(11, 20, 21, 0.92) 42%, var(--bg) 100%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
-  box-shadow: 0 -18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-}
-:root[data-amoled='true'] .dock-surface {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.015) 32%, rgba(255, 255, 255, 0) 62%),
-    linear-gradient(180deg, rgba(18, 18, 18, 0.86) 0%, rgba(10, 10, 10, 0.94) 42%, #000 100%);
+/* Frosted chrome — nav capsule, tab bars, sheets, overlays. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
 }
 
-/* Home scroll content clears the floating dock on phones (extra bottom room
-   includes the safe area); on desktop the dock is hidden. */
-.home-content {
-  padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+.glass-strong {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
 }
-@media (min-width: 768px) {
-  .home-content {
-    padding-bottom: 2.5rem;
+
+.glass-panel {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02)),
+    var(--glass);
+  border: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+
+.glass-row {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) {
+  .glass-row:hover {
+    background: rgba(255, 255, 255, 0.065);
+    border-color: var(--border-strong);
   }
 }
 
-/* "New version ready" pill: floats above the dock on phones, near the
-   bottom edge on desktop; always clears the home indicator. */
+/* Primary action: white pill, black label. */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 52px;
+  border-radius: 9999px;
+  background: #f5f5f7;
+  color: #08080a;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, opacity 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+@media (hover: hover) {
+  .btn-primary:hover { background: #ffffff; }
+}
+.btn-primary:active { transform: scale(0.97); }
+.btn-primary:disabled { opacity: 0.45; }
+
+/* Secondary action: frosted glass pill with light label. */
+.btn-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 550;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, opacity 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+@media (hover: hover) {
+  .btn-glass:hover { background: rgba(255, 255, 255, 0.11); }
+}
+.btn-glass:active { transform: scale(0.97); }
+.btn-glass:disabled { opacity: 0.45; }
+
+/* TV-style focus/hover lift for cards and tiles. */
+.tv-focus {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+  will-change: transform;
+}
+@media (hover: hover) {
+  .tv-group:hover .tv-focus {
+    transform: scale(1.03);
+    box-shadow:
+      0 20px 48px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgb(var(--accent-rgb) / 0.55),
+      0 0 0 4px rgb(var(--accent-rgb) / 0.14);
+  }
+}
+.tv-focus:focus-visible {
+  outline: none;
+  transform: scale(1.03);
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.55),
+    0 0 0 2px rgb(var(--accent-rgb) / 0.85),
+    0 0 0 5px rgb(var(--accent-rgb) / 0.18);
+}
+.tv-focus:active { transform: scale(0.985); }
+
+/* Streaming shelves. */
+.shelf {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 20px;
+  padding: 6px 20px 14px;
+  margin-left: -20px;
+  margin-right: -20px;
+}
+@media (min-width: 768px) {
+  .shelf {
+    gap: 18px;
+    scroll-padding-left: 40px;
+    padding-left: 40px;
+    padding-right: 40px;
+    margin-left: -40px;
+    margin-right: -40px;
+  }
+}
+.shelf > * { scroll-snap-align: start; flex: 0 0 auto; }
+
+/* Home scroll content clears the bottom tab bar on phones. */
+.home-content {
+  padding-bottom: calc(7.75rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .home-content {
+    padding-bottom: 3rem;
+  }
+}
+
+/* "New version ready" pill clears the bottom bar and home indicator. */
 .sw-update-pill {
   bottom: max(18px, calc(env(safe-area-inset-bottom) + 16px));
 }
 @media (max-width: 767px) {
   .sw-update-pill {
-    bottom: calc(env(safe-area-inset-bottom) + 92px);
+    bottom: calc(env(safe-area-inset-bottom) + 96px);
   }
 }
 
-/* Frosted chrome — top nav, sticky bars, tab bar, sheets. */
-.glass {
-  background: rgba(5, 9, 10, 0.74);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  backdrop-filter: blur(20px) saturate(150%);
+/* Brand channel-bug mark. */
+.brand-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  color: #ffffff;
+  background: linear-gradient(145deg, #8fb0ff 0%, #5b8cff 48%, #3153d1 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.2),
+    0 8px 24px rgba(38, 75, 200, 0.34);
 }
-:root[data-amoled='true'] .glass { background: rgba(0, 0, 0, 0.8); }
+.brand-mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 80% at 24% 0%, rgba(255, 255, 255, 0.3), transparent 55%);
+  pointer-events: none;
+}
+.brand-mark-glyph {
+  position: relative;
+  z-index: 1;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  transform: translateX(-0.02em);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
 
-/* Streaming-shelf card surface with a faint top highlight. */
-.card {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 55%),
-    var(--surface);
-  border: 1px solid var(--border);
-  transition: border-color 0.18s ease, background-color 0.18s ease;
+/* Cover Field artwork surface. */
+.cover-field {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
 }
-@media (hover: hover) {
-  .card:hover { border-color: rgb(var(--accent-rgb) / 0.35); }
+.cover-field::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, transparent 26%, transparent 58%, rgba(0, 0, 0, 0.42) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  border-radius: inherit;
+}
+
+/* Shimmering glass skeleton. */
+.skeleton {
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.045) 20%,
+    rgba(255, 255, 255, 0.095) 40%,
+    rgba(255, 255, 255, 0.045) 60%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s linear infinite;
 }
 
 /* Touch feedback — tactile press-in without :hover stickiness on iOS. */
@@ -158,31 +315,6 @@ body {
 }
 .press:active { transform: scale(0.97); }
 .press-sm:active { transform: scale(0.985); }
-
-/* Horizontal streaming shelves. */
-.shelf {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x proximity;
-  scroll-padding-left: 16px;
-  padding: 2px 16px 8px;
-  margin-left: -16px;
-  margin-right: -16px;
-}
-@media (min-width: 768px) {
-  .shelf {
-    scroll-padding-left: 32px;
-    padding-left: 32px;
-    padding-right: 32px;
-    margin-left: -32px;
-    margin-right: -32px;
-  }
-}
-.shelf > * { scroll-snap-align: start; flex: 0 0 auto; }
 
 /* Cross-browser hidden scrollbar for horizontal strips. */
 .no-scrollbar {
@@ -206,27 +338,15 @@ button { -webkit-touch-callout: none; }
 /* Visible keyboard focus everywhere (buttons/inputs add their own outline color). */
 :focus-visible {
   outline: 2px solid rgb(var(--accent-rgb));
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
-/* Grain overlay — sits below modal surfaces (z >= 100). Hidden on AMOLED. */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
-  pointer-events: none;
-  z-index: 90;
-  opacity: 0.3;
-}
-:root[data-amoled='true'] body::after { display: none; }
-
-::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--accent-rgb) / 0.6); }
 
-::selection { background: rgb(var(--accent-rgb) / 0.25); }
+::selection { background: rgb(var(--accent-rgb) / 0.3); }
 
 iframe { border: none; }
 
@@ -235,13 +355,18 @@ iframe { border: none; }
   50% { opacity: 0.3; }
 }
 
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 @keyframes rise {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-rise {
-  animation: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes spin {
@@ -249,6 +374,16 @@ iframe { border: none; }
 }
 .animate-spin-slow {
   animation: spin 0.9s linear infinite;
+}
+
+@keyframes aurora {
+  0% { transform: translate3d(-6%, -4%, 0) scale(1); opacity: 0.52; }
+  50% { transform: translate3d(5%, 6%, 0) scale(1.14); opacity: 0.72; }
+  100% { transform: translate3d(-3%, 8%, 0) scale(1.04); opacity: 0.5; }
+}
+.aurora-blob {
+  animation: aurora 16s ease-in-out infinite alternate;
+  will-change: transform, opacity;
 }
 
 /* Honour the OS motion preference — flatten entrance animations and pulses. */

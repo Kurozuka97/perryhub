@@ -1,7 +1,7 @@
 'use client'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
   Tab,
   Source,
@@ -12,6 +12,7 @@ import {
   TAB_META,
 } from '@/lib/types'
 import { Bookmark, Grid2x2Plus, LayoutGrid, List, Plus, RefreshCw, Search, X, type LucideIcon } from 'lucide-react'
+import BrandMark from './BrandMark'
 import SourceCard from './SourceCard'
 import PullIndicator from './PullIndicator'
 import Icon from './Icon'
@@ -70,9 +71,8 @@ const SEARCH_DEBOUNCE_MS = 150
 const VIEW_KEY = 'perry-vault-view'
 
 const mono = 'var(--font-mono), monospace'
-const display = 'var(--font-display), sans-serif'
 
-const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+const GRID_CLASS = 'grid grid-cols-3 gap-x-2.5 gap-y-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7'
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: 'default', label: 'Default' },
@@ -126,18 +126,17 @@ function Chip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[10.5px] uppercase tracking-[0.08em] ${
+      className={`press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-[12.5px] font-medium transition-colors ${
         active
-          ? 'border-transparent bg-accent font-semibold text-accent-ink'
-          : 'border-white/[0.08] bg-white/[0.03] text-white/60'
+          ? 'border-accent/45 bg-accent/15 text-accent'
+          : 'border-white/[0.08] bg-white/[0.04] text-white/60 hover:text-white'
       }`}
-      style={{ fontFamily: mono }}
     >
       {color ? (
         <span
           aria-hidden="true"
           className="h-1.5 w-1.5 rounded-full"
-          style={{ background: active ? 'var(--accent-ink)' : color, opacity: active ? 0.7 : 1 }}
+          style={{ background: active ? 'var(--accent)' : color }}
         />
       ) : null}
       {children}
@@ -147,12 +146,18 @@ function Chip({
 
 function VaultSectionHeader({ color, title, count }: { color: string; title: string; count: number }) {
   return (
-    <div className="glass sticky top-0 z-10 -mx-4 mb-3 flex items-center gap-2.5 border-b border-white/[0.05] px-4 py-3 md:-mx-8 md:px-8">
-      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
-      <h2 className="truncate text-[19px] leading-none tracking-[0.1em] text-white/95" style={{ fontFamily: display }}>
+    <div className="glass sticky top-0 z-10 -mx-4 mb-4 mt-1 flex items-center gap-2.5 border-b border-white/[0.06] px-4 py-3 md:-mx-8 md:px-8">
+      <span
+        aria-hidden="true"
+        className="h-2 w-2 shrink-0 rounded-full"
+        style={{ background: color, boxShadow: `0 0 10px ${color}66` }}
+      />
+      <h2 className="truncate text-[20px] font-semibold leading-none tracking-[-0.02em] text-[#F5F5F7]">
         {title}
       </h2>
-      <span className="text-[10px] text-white/35" style={{ fontFamily: mono }}>{count}</span>
+      <span className="pt-0.5 text-[12px] font-medium text-white/35" style={{ fontFamily: mono }}>
+        {count}
+      </span>
     </div>
   )
 }
@@ -184,6 +189,9 @@ export default function VaultModal({
   const [retesting, setRetesting] = useState(false)
   const retestTimer = useRef<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const tabsListRef = useRef<HTMLDivElement>(null)
+  const tabRefs = useRef<Partial<Record<VaultTab, HTMLButtonElement | null>>>({})
+  const reduceMotion = useReducedMotion()
 
   useDialog(open, onClose, dialogRef)
 
@@ -204,6 +212,27 @@ export default function VaultModal({
   useEffect(() => {
     if (open && initialTab) setActiveTab(initialTab)
   }, [open, initialTab])
+
+  // Keep the active section capsule visible in the scrollable tab strip
+  // (e.g. opening straight into IPTV / My Sites on a narrow phone).
+  useEffect(() => {
+    if (!open) return
+    const list = tabsListRef.current
+    const el = tabRefs.current[activeTab]
+    if (!list || !el) return
+    const frame = window.requestAnimationFrame(() => {
+      const listRect = list.getBoundingClientRect()
+      const tabRect = el.getBoundingClientRect()
+      if (tabRect.left < listRect.left + 12 || tabRect.right > listRect.right - 12) {
+        el.scrollIntoView({
+          inline: 'center',
+          block: 'nearest',
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        })
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [open, activeTab, reduceMotion])
 
   // Debounced search keeps typing responsive over 1k+ sources.
   useEffect(() => {
@@ -350,6 +379,9 @@ export default function VaultModal({
   const sectionTitle = showsBookmarksTab ? 'Your bookmarks' : activeTab === 'iptv' ? 'IPTV' : TAB_META[activeTab].label
   const listOrigin: DetailOrigin = showsBookmarksTab ? 'bookmarks' : showsMysitesTab ? 'mysites' : (activeTab as Tab)
   const sitesFull = customSites.length >= MAX_CUSTOM_SITES
+  const pillTransition = reduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, damping: 32, stiffness: 420 }
 
   return (
     <AnimatePresence>
@@ -373,60 +405,77 @@ export default function VaultModal({
         >
           <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
             {/* Top bar */}
-            <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-3 md:px-8">
-              <div className="min-w-0">
-                <p className="hidden text-[9.5px] uppercase tracking-[0.22em] text-white/35 md:block" style={{ fontFamily: mono }}>
-                  Archive access
-                </p>
-                <h1 className="text-[30px] leading-none tracking-[0.08em] text-white md:text-[36px]" style={{ fontFamily: display }}>
-                  VAULT
-                </h1>
+            <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-3 md:px-8 md:pt-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <BrandMark size={34} />
+                <div className="min-w-0">
+                  <p className="text-[12px] font-medium leading-none text-white/40">Perry Hub</p>
+                  <h1 className="mt-1 text-[28px] font-semibold leading-none tracking-[-0.03em] text-[#F5F5F7] md:text-[34px]">
+                    Library
+                  </h1>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close the Vault"
-                className="press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/70 hover:text-white"
+                className="press glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.09] text-white/75 hover:text-white"
               >
-                <Icon icon={X} size="sm" />
+                <Icon icon={X} size="md" />
               </button>
             </div>
 
-            {/* Segmented section tabs with counts */}
-            <div className="shrink-0 px-4 pb-2 pt-2.5 md:px-8">
+            {/* Section capsules */}
+            <div className="shrink-0 px-4 pb-2 pt-3 md:px-8">
               <div
+                ref={tabsListRef}
                 role="tablist"
                 aria-label="Vault sections"
-                className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain pb-0.5"
+                className="no-scrollbar -mx-4 flex overflow-x-auto overscroll-x-contain px-4 pb-1 md:mx-0 md:px-0"
               >
-                {VAULT_TABS.map((tab) => {
-                  const active = activeTab === tab
-                  const meta = TAB_META[tab]
-                  return (
-                    <button
-                      key={tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      id={`vault-tab-${tab}`}
-                      onClick={() => handleTabClick(tab)}
-                      className={`press-sm flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 text-[11px] uppercase tracking-[0.1em] ${
-                        active
-                          ? 'border-transparent bg-accent font-semibold text-accent-ink'
-                          : 'border-white/[0.08] bg-white/[0.03] text-white/60'
-                      }`}
-                      style={{ fontFamily: mono }}
-                    >
-                      <span aria-hidden="true" style={{ color: active ? undefined : meta.color, opacity: active ? 0.9 : 1 }}>
-                        <TabGlyph tab={tab} size={14} filled={active} />
-                      </span>
-                      {meta.label}
-                      {counts[tab] !== undefined && (
-                        <span className="opacity-60">{counts[tab]}</span>
-                      )}
-                    </button>
-                  )
-                })}
+                <div className="glass flex shrink-0 items-center gap-0.5 rounded-full border border-white/[0.08] p-1.5">
+                  {VAULT_TABS.map((tab) => {
+                    const active = activeTab === tab
+                    const meta = TAB_META[tab]
+                    return (
+                      <button
+                        key={tab}
+                        ref={(node) => {
+                          tabRefs.current[tab] = node
+                        }}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        id={`vault-tab-${tab}`}
+                        onClick={() => handleTabClick(tab)}
+                        className={`press-sm relative flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium outline-offset-2 transition-colors ${
+                          active ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/90'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            aria-hidden="true"
+                            layoutId="vault-tab-pill"
+                            transition={pillTransition}
+                            className="absolute inset-0 rounded-full border border-white/[0.12] bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                          />
+                        )}
+                        <span className={`relative ${active ? 'text-accent' : 'text-white/45'}`}>
+                          <TabGlyph tab={tab} size={14} filled={active} />
+                        </span>
+                        <span className="relative">{meta.label}</span>
+                        {counts[tab] !== undefined && (
+                          <span
+                            className="relative text-[11px] text-white/35"
+                            style={{ fontFamily: mono, opacity: active ? 0.8 : 0.65 }}
+                          >
+                            {counts[tab]}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
 
@@ -441,7 +490,7 @@ export default function VaultModal({
                 {/* Search + layout toggle */}
                 <div className="shrink-0 px-4 pb-2 md:px-8">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-11 flex-1 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3.5 transition-colors focus-within:border-accent/50">
+                    <div className="glass flex h-11 flex-1 items-center gap-2.5 rounded-full border border-white/[0.08] px-4 transition-colors focus-within:border-accent/55">
                       <Icon icon={Search} size="sm" className="text-white/40" />
                       <label htmlFor="vault-search" className="sr-only">Search archives</label>
                       <input
@@ -455,7 +504,7 @@ export default function VaultModal({
                         autoComplete="off"
                         spellCheck={false}
                         enterKeyHint="search"
-                        className="min-w-0 flex-1 bg-transparent text-white/90 outline-none placeholder:text-white/35"
+                        className="min-w-0 flex-1 bg-transparent text-[#F5F5F7] outline-none placeholder:text-white/35"
                         style={{ fontSize: 16 }}
                       />
                       {searchInput && (
@@ -463,7 +512,7 @@ export default function VaultModal({
                           type="button"
                           onClick={clearSearch}
                           aria-label="Clear search"
-                          className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
+                          className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
                         >
                           <Icon icon={X} size="sm" />
                         </button>
@@ -473,15 +522,15 @@ export default function VaultModal({
                     <div
                       role="group"
                       aria-label="Result layout"
-                      className="flex shrink-0 items-center gap-0.5 rounded-2xl border border-white/[0.07] bg-white/[0.04] p-0.5"
+                      className="glass flex shrink-0 items-center gap-0.5 rounded-full border border-white/[0.08] p-1"
                     >
                       <button
                         type="button"
                         onClick={() => updateView('grid')}
                         aria-label="Grid view"
                         aria-pressed={view === 'grid'}
-                        className={`press flex h-10 w-10 items-center justify-center rounded-[14px] ${
-                          view === 'grid' ? 'bg-accent/15 text-accent' : 'text-white/45'
+                        className={`press flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                          view === 'grid' ? 'bg-white/[0.14] text-accent' : 'text-white/45 hover:text-white/80'
                         }`}
                       >
                         <Icon icon={LayoutGrid} size="md" />
@@ -491,8 +540,8 @@ export default function VaultModal({
                         onClick={() => updateView('list')}
                         aria-label="List view"
                         aria-pressed={view === 'list'}
-                        className={`press flex h-10 w-10 items-center justify-center rounded-[14px] ${
-                          view === 'list' ? 'bg-accent/15 text-accent' : 'text-white/45'
+                        className={`press flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                          view === 'list' ? 'bg-white/[0.14] text-accent' : 'text-white/45 hover:text-white/80'
                         }`}
                       >
                         <Icon icon={List} size="md" />
@@ -501,7 +550,7 @@ export default function VaultModal({
                   </div>
                 </div>
 
-                {/* Filter chips — sort + language (replaces dropdowns) */}
+                {/* Filter capsules — sort + language (replaces dropdowns) */}
                 {!isSearching && (
                   <div className="shrink-0 pb-2.5">
                     <div className="no-scrollbar flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 pb-0.5 md:px-8">
@@ -511,8 +560,7 @@ export default function VaultModal({
                             type="button"
                             onClick={onAddSite}
                             disabled={sitesFull}
-                            className="press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-accent px-3.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-accent-ink disabled:opacity-50"
-                            style={{ fontFamily: mono }}
+                            className="btn-primary press-sm min-h-[44px] shrink-0 px-4 text-[13px] disabled:opacity-50"
                           >
                             <Icon icon={Plus} size="sm" />
                             {sitesFull ? 'My Sites full' : 'Add site'}
@@ -522,7 +570,7 @@ export default function VaultModal({
                       )}
                       {SORT_OPTIONS.map((opt) => (
                         <Chip key={opt.value} active={sort === opt.value} onClick={() => setSort(opt.value)}>
-                          {opt.value === 'default' ? 'Sort' : ''}{opt.value === 'default' ? ' · ' : ''}{opt.label}
+                          {opt.value === 'default' ? 'Sort · ' : ''}{opt.label}
                         </Chip>
                       ))}
 
@@ -533,8 +581,7 @@ export default function VaultModal({
                             type="button"
                             onClick={handleRetestAll}
                             disabled={retesting}
-                            className="press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-accent/25 bg-accent/[0.08] px-3.5 text-[10.5px] uppercase tracking-[0.08em] text-accent disabled:opacity-60"
-                            style={{ fontFamily: mono }}
+                            className="btn-glass press-sm min-h-[44px] shrink-0 px-4 text-[12.5px] text-accent disabled:opacity-60"
                           >
                             <Icon icon={RefreshCw} size="xs" className={retesting ? 'animate-spin-slow' : undefined} />
                             {retesting ? 'Re-testing…' : 'Re-test health'}
@@ -617,7 +664,7 @@ export default function VaultModal({
                     <>
                       <VaultSectionHeader color={activeColor} title={sectionTitle} count={0} />
                       <div className={view === 'grid' ? GRID_CLASS : 'flex flex-col gap-2'} aria-hidden="true">
-                        {Array.from({ length: view === 'grid' ? 9 : 7 }).map((_, i) => (
+                        {Array.from({ length: view === 'grid' ? 12 : 7 }).map((_, i) => (
                           view === 'grid' ? <GridCardSkeleton key={i} /> : <ListRowSkeleton key={i} />
                         ))}
                       </div>
@@ -640,7 +687,7 @@ export default function VaultModal({
                               type="button"
                               onClick={onAddSite}
                               disabled={sitesFull}
-                              className="press mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-5 text-[12.5px] font-semibold text-accent-ink disabled:opacity-50"
+                              className="btn-primary press mt-5 px-5 text-[14px] disabled:opacity-50"
                             >
                               <Icon icon={Plus} size="sm" />
                               Add your first site
@@ -698,14 +745,18 @@ export default function VaultModal({
 
                 {/* Footer */}
                 <div
-                  className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-2.5 md:px-8"
+                  className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.06] px-4 py-2.5 md:px-8"
                   style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
                 >
-                  <span className="truncate text-[9.5px] uppercase tracking-[0.12em] text-white/35" style={{ fontFamily: mono }}>
+                  <span className="truncate text-[10.5px] text-white/35" style={{ fontFamily: mono }}>
                     M:{counts.manga} · A:{counts.anime} · Alt:{counts.alternative} · Mine:{counts.mysites} · ★:{counts.bookmarks}
                   </span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-[9.5px] uppercase tracking-[0.12em] text-white/40" style={{ fontFamily: mono }}>
-                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} />
+                  <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-white/45">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ background: 'var(--accent)', boxShadow: '0 0 8px rgb(var(--accent-rgb) / 0.8)' }}
+                    />
                     {perryId ? perryId : authMode === 'guest' ? 'Guest' : uid ? `${uid.substring(0, 8)}…` : '—'}
                   </span>
                 </div>
@@ -731,11 +782,11 @@ function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-white/30">
+      <div className="glass flex h-16 w-16 items-center justify-center rounded-full text-white/35">
         <Icon icon={EmptyIcon} size="lg" />
       </div>
-      <p className="mt-4 text-sm font-medium text-white/75">{title}</p>
-      <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-white/40">{hint}</p>
+      <p className="mt-4 text-[15px] font-semibold text-[#F5F5F7]">{title}</p>
+      <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-white/45">{hint}</p>
       {action}
     </div>
   )
@@ -746,8 +797,7 @@ function LoadMoreButton({ remaining, onClick }: { remaining: number; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className="press mt-5 min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[10.5px] uppercase tracking-[0.12em] text-accent"
-      style={{ fontFamily: mono }}
+      className="btn-glass press mt-6 w-full text-[13.5px] text-white/80"
     >
       Load more — {remaining} remaining
     </button>

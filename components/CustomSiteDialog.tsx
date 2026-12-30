@@ -26,9 +26,6 @@ interface Props {
   onSave: (next: CustomSite[]) => void | Promise<void>
 }
 
-const mono = 'var(--font-mono), monospace'
-const display = 'var(--font-display), sans-serif'
-
 const PREVIEW_MODES = [
   { value: 'favicon', label: 'Favicon' },
   { value: 'emoji', label: 'Emoji' },
@@ -85,7 +82,9 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
   }
 
   const inputClass =
-    'min-h-[48px] w-full rounded-2xl border border-white/[0.08] bg-white/[0.05] px-3.5 text-[16px] text-white/95 outline-none placeholder:text-white/25 focus:border-accent/50'
+    'min-h-[50px] rounded-[16px] border border-white/[0.1] bg-white/[0.06] px-4 text-[16px] text-[#F5F5F7] outline-none placeholder:text-white/25 transition-colors focus:border-accent/60 focus:bg-white/[0.08]'
+
+  const labelClass = 'mb-1.5 block px-1 text-[12.5px] font-medium text-white/50'
 
   return (
     <>
@@ -109,25 +108,25 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 36, scale: 0.98 }}
         transition={{ type: 'spring', damping: 32, stiffness: 380 }}
-        className="relative w-full md:max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain outline-none rounded-t-[28px] md:rounded-[28px] bg-surface border-t md:border border-white/[0.09] shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
+        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-[32px] border-t border-white/[0.09] bg-[var(--surface-solid)] shadow-tv-lg outline-none md:max-w-md md:rounded-[32px] md:border"
         style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom))' }}
       >
-        <div aria-hidden="true" className="md:hidden flex justify-center pt-2.5 pb-1">
-          <div className="h-1 w-10 rounded-full bg-white/20" />
+        <div aria-hidden="true" className="flex justify-center pb-1 pt-2.5 md:hidden">
+          <div className="h-1 w-10 rounded-full bg-white/30" />
         </div>
 
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="press absolute top-3 right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] border border-white/[0.08] text-white/70 hover:text-white"
+          className="press glass absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] text-white/80 hover:text-white"
         >
           <Icon icon={X} size="sm" />
         </button>
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate>
           <div className="px-5 pt-3">
-            <div className="flex items-center gap-3.5 pr-10">
+            <div className="flex items-center gap-4 pr-12">
               <SourceIcon
                 name={previewName}
                 url={previewUrl}
@@ -136,22 +135,20 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                 size={SITE_ICON_SIZES.hero}
               />
               <div className="min-w-0">
-                <p className="text-[9.5px] uppercase tracking-[0.2em] text-white/35" style={{ fontFamily: mono }}>
-                  My Sites
-                </p>
-                <h2 className="mt-1 text-[24px] leading-none tracking-[0.05em] text-white" style={{ fontFamily: display }}>
-                  {site ? 'EDIT SITE' : 'ADD SITE'}
+                <p className="text-[12px] font-medium text-white/40">My Sites</p>
+                <h2 className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[#F5F5F7]">
+                  {site ? 'Edit site' : 'Add site'}
                 </h2>
               </div>
             </div>
-            <p className="mt-3 text-[12.5px] leading-relaxed text-white/50">
-              Save any website you use — it appears in the Vault, on Home and in search. Sites sync with your account and backups.
+            <p className="mt-3 text-[13px] leading-relaxed text-white/50">
+              Save any website you use — it appears in the Library, on Home and in search. Sites sync with your account and backups.
             </p>
           </div>
 
           <div className="mt-4 space-y-3.5 px-5">
             <div>
-              <label htmlFor="site-url" className="mb-1.5 block px-0.5 text-[10px] uppercase tracking-[0.16em] text-white/40" style={{ fontFamily: mono }}>
+              <label htmlFor="site-url" className={labelClass}>
                 Website address
               </label>
               <input
@@ -172,15 +169,15 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                 enterKeyHint="next"
                 aria-invalid={!!error}
                 aria-describedby={error ? 'site-form-error' : undefined}
-                className={inputClass}
+                className={`${inputClass} w-full`}
               />
-              <p className="mt-1.5 px-0.5 text-[11px] leading-snug text-white/35">
+              <p className="mt-1.5 px-1 text-[12px] leading-snug text-white/40">
                 https:// is added automatically. Public http(s) sites only.
               </p>
             </div>
 
             <div>
-              <label htmlFor="site-name" className="mb-1.5 block px-0.5 text-[10px] uppercase tracking-[0.16em] text-white/40" style={{ fontFamily: mono }}>
+              <label htmlFor="site-name" className={labelClass}>
                 Name
               </label>
               <input
@@ -193,15 +190,15 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                 autoCapitalize="words"
                 autoComplete="off"
                 enterKeyHint="next"
-                className={inputClass}
+                className={`${inputClass} w-full`}
               />
             </div>
 
             <div>
-              <label htmlFor="site-emoji" className="mb-1.5 block px-0.5 text-[10px] uppercase tracking-[0.16em] text-white/40" style={{ fontFamily: mono }}>
+              <label htmlFor="site-emoji" className={labelClass}>
                 Icon emoji (optional)
               </label>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 <input
                   id="site-emoji"
                   type="text"
@@ -216,9 +213,9 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                   autoCorrect="off"
                   autoComplete="off"
                   enterKeyHint="done"
-                  className={`${inputClass} max-w-[110px] text-center`}
+                  className={`${inputClass} w-[104px] shrink-0 px-2 text-center`}
                 />
-                <p className="min-w-0 flex-1 text-[11px] leading-snug text-white/35">
+                <p className="min-w-0 flex-1 text-[12px] leading-snug text-white/40">
                   Shown instead of the auto favicon. Leave empty to use the site&apos;s real icon.
                 </p>
               </div>
@@ -236,10 +233,10 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                       }}
                       aria-label={`Use ${glyph} as the site icon`}
                       aria-pressed={active}
-                      className={`press-sm flex h-11 w-11 items-center justify-center rounded-xl border text-[19px] leading-none transition-colors ${
+                      className={`press-sm flex h-11 w-11 items-center justify-center rounded-[14px] border text-[19px] leading-none transition-colors ${
                         active
                           ? 'border-accent/60 bg-accent/15'
-                          : 'border-white/[0.07] bg-white/[0.04] hover:bg-white/[0.07]'
+                          : 'border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.09]'
                       }`}
                     >
                       <span aria-hidden="true">{glyph}</span>
@@ -248,17 +245,12 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                 })}
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className="text-[10px] uppercase tracking-[0.16em] text-white/40"
-                  style={{ fontFamily: mono }}
-                >
-                  Preview
-                </span>
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="px-1 text-[12.5px] font-medium text-white/50">Preview</span>
                 <div
                   role="group"
                   aria-label="Icon preview mode"
-                  className="flex gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] p-1"
+                  className="glass flex gap-1 rounded-full border border-white/[0.08] p-1"
                 >
                   {PREVIEW_MODES.map((option) => {
                     const active = previewMode === option.value
@@ -268,8 +260,10 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                         type="button"
                         onClick={() => setPreviewMode(option.value)}
                         aria-pressed={active}
-                        className={`press-sm min-h-[44px] rounded-full px-3.5 text-[11.5px] font-medium transition-colors ${
-                          active ? 'bg-accent text-accent-ink' : 'text-white/55 hover:text-white'
+                        className={`press-sm min-h-[38px] rounded-full px-3.5 text-[12.5px] font-medium transition-colors ${
+                          active
+                            ? 'bg-white text-[#08080a]'
+                            : 'text-white/55 hover:text-white'
                         }`}
                       >
                         {option.label}
@@ -280,7 +274,7 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.03]">
+            <div className="glass-row rounded-[18px]">
               <Toggle
                 enabled={nsfw}
                 onToggle={() => setNsfw((value) => !value)}
@@ -293,7 +287,7 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
               <p
                 id="site-form-error"
                 role="alert"
-                className="rounded-xl border border-[#f87171]/25 bg-[#f87171]/10 px-3.5 py-2.5 text-[12.5px] font-medium leading-snug text-[#fecaca]"
+                className="rounded-[16px] border border-[#FF453A]/25 bg-[#FF453A]/10 px-4 py-3 text-[13px] font-medium leading-snug text-[#FFB4AE]"
               >
                 {error}
               </p>
@@ -304,14 +298,14 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
             <button
               type="submit"
               disabled={saving}
-              className="press flex min-h-[52px] w-full items-center justify-center rounded-2xl bg-accent px-4 text-[14px] font-semibold text-accent-ink disabled:opacity-60"
+              className="btn-primary press w-full text-[15px] disabled:opacity-60"
             >
               {saving ? 'Saving…' : site ? 'Save changes' : 'Add site'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="press card flex min-h-[48px] w-full items-center justify-center rounded-2xl px-4 text-[13.5px] font-medium text-white/75"
+              className="btn-glass press w-full text-[14px]"
             >
               Cancel
             </button>
@@ -332,7 +326,7 @@ export default function CustomSiteDialog(props: Props) {
   if (!mounted) return null
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 z-[210] flex items-end md:items-center justify-center md:p-6">
+      <div className="fixed inset-0 z-[210] flex items-end justify-center md:items-center md:p-6">
         <DialogContent {...props} />
       </div>
     </AnimatePresence>,

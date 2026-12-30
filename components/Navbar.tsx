@@ -1,8 +1,11 @@
 'use client'
-import { ChevronLeft, ExternalLink, Lock, UserRound } from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { ChevronLeft, ExternalLink, House, UserRound } from 'lucide-react'
 import { VaultTab, TAB_META } from '@/lib/types'
 import { isPublicHttpUrl } from '@/lib/net'
 import Icon from './Icon'
+import BrandMark from './BrandMark'
+import TabGlyph from './TabGlyph'
 
 interface Props {
   onOpenVault: () => void
@@ -16,24 +19,42 @@ interface Props {
   authMode: 'loading' | 'auth' | 'guest' | 'user'
   perryId: string | null
   onOpenSettings: () => void
+  /** Vault overlay state, used to highlight the active capsule item on desktop. */
+  activeVaultTab?: VaultTab | null
 }
 
-const NAV_TABS: { label: string; tab: VaultTab }[] = ['manga', 'anime', 'alternative', 'iptv'].map(
-  (tab) => ({ label: TAB_META[tab as VaultTab].label, tab: tab as VaultTab }),
-)
+type NavKey = 'home' | VaultTab | 'vault'
+
+const CAPSULE_ITEMS: { key: NavKey; label: string }[] = [
+  { key: 'home', label: 'Home' },
+  { key: 'manga', label: 'Manga' },
+  { key: 'anime', label: 'Anime' },
+  { key: 'alternative', label: 'Alt' },
+  { key: 'iptv', label: 'IPTV' },
+  { key: 'vault', label: 'Vault' },
+]
 
 const mono = 'var(--font-mono), monospace'
-const display = 'var(--font-display), sans-serif'
+
+function activeKeyFor(activeVaultTab?: VaultTab | null): NavKey {
+  if (!activeVaultTab) return 'home'
+  if (activeVaultTab === 'manga' || activeVaultTab === 'anime' || activeVaultTab === 'alternative' || activeVaultTab === 'iptv') {
+    return activeVaultTab
+  }
+  return 'vault'
+}
 
 export default function Navbar({
   onOpenVault, onOpenVaultTab, frameActive, onHome, sourceName, sourceStatus,
-  frameUrl, rawUrl, authMode, perryId, onOpenSettings,
+  frameUrl, rawUrl, authMode, perryId, onOpenSettings, activeVaultTab,
 }: Props) {
+  const reduceMotion = useReducedMotion()
+
   const statusColor = {
-    idle: 'rgba(255,255,255,0.35)',
-    loading: '#ff8c42',
+    idle: 'rgba(245,245,247,0.35)',
+    loading: '#FF9F0A',
     live: 'var(--accent)',
-    error: '#f87171',
+    error: '#FF453A',
   }[sourceStatus]
 
   const statusLabel = {
@@ -50,137 +71,149 @@ export default function Navbar({
     }
   }
 
-  const iconButtonClass =
-    'press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/75 hover:text-white'
+  const activeKey = activeKeyFor(activeVaultTab)
+  const pillTransition = reduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, damping: 32, stiffness: 420 }
+
+  const handleCapsule = (key: NavKey) => {
+    if (key === 'home') {
+      onHome()
+      return
+    }
+    if (key === 'vault') {
+      onOpenVault()
+      return
+    }
+    onOpenVaultTab(key)
+  }
+
+  const avatar = (
+    <button
+      type="button"
+      onClick={onOpenSettings}
+      aria-label={authMode === 'user' && perryId ? `Open settings for ${perryId}` : 'Open settings (guest)'}
+      className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.05] text-white/75 hover:bg-white/[0.09] hover:text-white"
+    >
+      {authMode === 'user' && perryId ? (
+        <BrandMark size={28} />
+      ) : (
+        <Icon icon={UserRound} size="md" />
+      )}
+    </button>
+  )
 
   return (
     <nav
       aria-label="Main"
-      className="glass z-50 shrink-0 border-b border-white/[0.06]"
+      className="relative z-50 shrink-0"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
         paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
         paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
       }}
     >
-      <div className="mx-auto flex min-h-[56px] w-full max-w-6xl items-center justify-between gap-2 px-1 md:px-5">
-        {/* Left */}
+      <div className="mx-auto flex min-h-[56px] w-full max-w-7xl items-center justify-between gap-2 px-1 md:min-h-[68px] md:px-5">
+        {/* Left: brand or back-in-frame control */}
         {frameActive ? (
-          <button
-            type="button"
-            onClick={onHome}
-            aria-label="Back to home"
-            className="press -ml-1 flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-2.5 text-white/80 hover:text-white"
-          >
-            <Icon icon={ChevronLeft} size="md" />
-            <span className="text-[14px] font-medium">Home</span>
-          </button>
+          <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
+            <button
+              type="button"
+              onClick={onHome}
+              aria-label="Back to home"
+              className="press flex min-h-[44px] shrink-0 items-center gap-1 rounded-full pl-1.5 pr-3.5 text-white/80 hover:bg-white/[0.06] hover:text-white"
+            >
+              <Icon icon={ChevronLeft} size="md" />
+              <span className="text-[14px] font-medium">Home</span>
+            </button>
+            <div
+              role="status"
+              aria-label={`Source status: ${statusLabel}`}
+              className="flex min-h-[36px] min-w-0 items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.04] px-3"
+            >
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{
+                  background: statusColor,
+                  boxShadow: sourceStatus === 'live' ? '0 0 8px rgb(var(--accent-rgb) / 0.8)' : 'none',
+                  animation: sourceStatus === 'loading' ? 'pulse 1.2s ease-in-out infinite' : undefined,
+                }}
+              />
+              <span
+                className="max-w-[150px] truncate text-[12px] font-medium text-white/70 sm:max-w-[220px]"
+                style={{ fontFamily: sourceStatus === 'live' ? undefined : mono }}
+              >
+                {sourceStatus === 'live' ? sourceName : statusLabel}
+              </span>
+            </div>
+          </div>
         ) : (
           <button
             type="button"
             onClick={onHome}
             aria-label="Go to home screen"
-            className="press flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-xl pr-2"
+            className="press flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-full pr-2"
           >
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-accent/30 bg-accent/15 text-[18px] leading-none text-accent"
-              style={{ fontFamily: display }}
-            >
-              P
-            </span>
-            <span className="text-[20px] leading-none tracking-[0.18em] text-white/95" style={{ fontFamily: display }}>
-              PERRY <span className="text-accent">HUB</span>
+            <BrandMark size={30} />
+            <span className="text-[18px] font-semibold leading-none tracking-[-0.02em] text-[#F5F5F7]">
+              Perry Hub
             </span>
           </button>
         )}
 
-        {/* Desktop nav tabs */}
+        {/* Desktop floating glass tab capsule */}
         {!frameActive && (
-          <div className="hidden items-center gap-1 md:flex">
-            {NAV_TABS.map(({ label, tab }) => (
-              <button
-                type="button"
-                key={tab}
-                onClick={() => onOpenVaultTab(tab)}
-                className="press-sm min-h-[40px] rounded-xl px-3.5 text-[13.5px] text-white/55 transition-colors hover:bg-white/[0.05] hover:text-white"
-              >
-                {label}
-              </button>
-            ))}
+          <div className="glass absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rounded-full border border-white/[0.08] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.45)] md:flex">
+            {CAPSULE_ITEMS.map(({ key, label }) => {
+              const active = activeKey === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleCapsule(key)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`press-sm relative flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium outline-offset-2 transition-colors ${
+                    active ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/90'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      aria-hidden="true"
+                      layoutId="living-room-nav-pill"
+                      transition={pillTransition}
+                      className="absolute inset-0 rounded-full border border-white/[0.12] bg-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                    />
+                  )}
+                  <span className={`relative ${active ? 'text-accent' : 'text-white/45'}`}>
+                    {key === 'home' ? (
+                      <Icon icon={House} size="sm" fill={active ? 'currentColor' : 'none'} />
+                    ) : key === 'vault' ? (
+                      <TabGlyph tab="mysites" size={14} filled={active} />
+                    ) : (
+                      <TabGlyph tab={key} size={14} filled={active} />
+                    )}
+                  </span>
+                  <span className="relative">{label}</span>
+                </button>
+              )
+            })}
           </div>
         )}
 
         {/* Right */}
-        <div className="flex items-center gap-1.5 md:gap-2">
-          {frameActive && (
-            <>
-              <div
-                role="status"
-                aria-label={`Source status: ${statusLabel}`}
-                className="flex min-h-[36px] min-w-[36px] items-center justify-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.04] px-2.5 sm:px-3"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{
-                    background: statusColor,
-                    boxShadow: sourceStatus === 'live' ? '0 0 8px rgb(var(--accent-rgb) / 0.8)' : 'none',
-                    animation: sourceStatus === 'loading' ? 'pulse 1.2s ease-in-out infinite' : undefined,
-                  }}
-                />
-                <span
-                  className="hidden max-w-[120px] truncate text-[10px] uppercase tracking-[0.1em] text-white/60 lg:inline"
-                  style={{ fontFamily: mono }}
-                >
-                  {sourceStatus === 'live' ? sourceName : statusLabel}
-                </span>
-              </div>
-
-              {frameUrl && (
-                <button
-                  type="button"
-                  onClick={openInTab}
-                  aria-label="Open source in a new tab"
-                  className={`${iconButtonClass} border-accent/30 bg-accent/10 text-accent`}
-                >
-                  <Icon icon={ExternalLink} size="sm" />
-                </button>
-              )}
-            </>
-          )}
-
-          {/* Account / settings */}
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label={authMode === 'user' && perryId ? `Open settings for ${perryId}` : 'Open settings (guest)'}
-            className="press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/75 hover:text-white"
-          >
-            {authMode === 'user' && perryId ? (
-              <span
-                aria-hidden="true"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-accent/35 bg-accent/15 text-[15px] leading-none text-accent"
-                style={{ fontFamily: display }}
-              >
-                {perryId.charAt(0).toUpperCase()}
-              </span>
-            ) : (
-              <Icon icon={UserRound} size="md" />
-            )}
-          </button>
-
-          {/* Desktop Vault button */}
-          {!frameActive && (
+        <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+          {frameActive && frameUrl && (
             <button
               type="button"
-              onClick={onOpenVault}
-              className="press hidden min-h-[40px] items-center gap-2 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink md:inline-flex"
+              onClick={openInTab}
+              aria-label="Open source in a new tab"
+              className="press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.05] text-white/75 hover:bg-white/[0.09] hover:text-white"
             >
-              <Icon icon={Lock} size="sm" />
-              Vault
+              <Icon icon={ExternalLink} size="sm" />
             </button>
           )}
+          {avatar}
         </div>
       </div>
     </nav>

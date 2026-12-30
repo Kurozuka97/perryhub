@@ -1,30 +1,30 @@
 'use client'
 import { motion, useReducedMotion } from 'framer-motion'
-import { House } from 'lucide-react'
-import { QUICK_ACCESS_TABS, TAB_META, VaultTab } from '@/lib/types'
+import { House, Library } from 'lucide-react'
+import { VaultTab } from '@/lib/types'
 import Icon from './Icon'
 import TabGlyph from './TabGlyph'
 
 interface Props {
   onHome: () => void
   onOpenVaultTab: (tab: VaultTab) => void
+  onOpenVault: () => void
 }
 
-const mono = 'var(--font-mono), monospace'
+const CONTINUE_TABS: { tab: VaultTab; label: string }[] = [
+  { tab: 'manga', label: 'Manga' },
+  { tab: 'anime', label: 'Anime' },
+  { tab: 'alternative', label: 'Alt' },
+  { tab: 'iptv', label: 'Live' },
+]
 
 /**
- * Thumb-reachable floating dock shown on phones on the home screen.
- *
- * It floats over the scrolling home content (blurred translucent top, rounded
- * corners) and its surface fades into the page background (`--bg`) all the
- * way to the bottom edge: the home indicator / safe-area strip is part of the
- * dock, not empty space below the icons. Should iOS ever paint a system strip
- * under the web view, `--bg` matches it (black in AMOLED mode) seamlessly.
- *
- * Active state is an accent pill with a filled glyph; inactive tabs stay
- * monochrome so the current location is obvious at a glance.
+ * Full-width frosted bottom tab bar shown on phones on the home screen.
+ * Home is the active location here; the other tabs jump straight into their
+ * Library section. The bar sits over the scrolling content and carries the
+ * home-indicator safe area as part of its blurred surface.
  */
-export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
+export default function MobileTabBar({ onHome, onOpenVaultTab, onOpenVault }: Props) {
   const reduceMotion = useReducedMotion()
   const pillTransition = reduceMotion
     ? { duration: 0 }
@@ -33,57 +33,55 @@ export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
   return (
     <nav
       aria-label="Primary"
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-3 md:hidden"
-      style={{
-        paddingLeft: 'max(12px, env(safe-area-inset-left))',
-        paddingRight: 'max(12px, env(safe-area-inset-right))',
-      }}
+      className="glass-strong absolute inset-x-0 bottom-0 z-40 border-t border-white/[0.08] md:hidden"
+      style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
     >
-      <div
-        className="dock-surface pointer-events-auto relative overflow-hidden rounded-t-[26px] border-x border-t border-white/[0.09]"
-        style={{
-          paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
-        }}
-      >
-        <div className="flex items-stretch gap-1 px-1.5 pt-1.5">
-          <button
-            type="button"
-            onClick={onHome}
-            aria-current="page"
-            className="press relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-1 rounded-[19px] text-accent outline-offset-[-2px]"
-          >
-            <motion.span
-              aria-hidden="true"
-              layoutId="dock-active-pill"
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={pillTransition}
-              className="absolute inset-0 rounded-[19px] bg-accent/[0.13]"
-              style={{ boxShadow: 'inset 0 0 0 1px rgb(var(--accent-rgb) / 0.22)' }}
-            />
-            <Icon icon={House} size="lg" fill="currentColor" className="relative" />
-            <span className="relative text-[10px] font-medium uppercase tracking-[0.14em]" style={{ fontFamily: mono }}>
-              Home
-            </span>
-          </button>
+      <div className="flex items-stretch gap-0.5 px-1.5 pt-1.5">
+        <button
+          type="button"
+          onClick={onHome}
+          aria-current="page"
+          className="press relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[#F5F5F7] outline-offset-[-2px]"
+        >
+          <motion.span
+            aria-hidden="true"
+            layoutId="mobile-tab-active-pill"
+            transition={pillTransition}
+            className="absolute inset-x-1 inset-y-0.5 rounded-[16px] bg-white/[0.08]"
+            style={{ boxShadow: 'inset 0 0 0 1px rgb(var(--accent-rgb) / 0.24)' }}
+          />
+          <span className="relative text-accent">
+            <Icon icon={House} size="lg" fill="currentColor" />
+          </span>
+          <span className="relative text-[10px] font-semibold tracking-[-0.01em]">Home</span>
+        </button>
 
-          {QUICK_ACCESS_TABS.map((tab) => (
-            <motion.button
-              key={tab}
-              type="button"
-              onClick={() => onOpenVaultTab(tab)}
-              aria-label={`Open ${TAB_META[tab].label}`}
-              whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-              transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 28, stiffness: 420 }}
-              className="flex min-h-[54px] flex-1 flex-col items-center justify-center gap-1 rounded-[19px] text-white/55 outline-offset-[-2px] transition-colors hover:text-white/80 active:bg-white/[0.07] active:text-white"
-            >
-              <TabGlyph tab={tab} size={21} />
-              <span className="text-[10px] uppercase tracking-[0.14em] text-white/45" style={{ fontFamily: mono }}>
-                {TAB_META[tab].shortLabel}
-              </span>
-            </motion.button>
-          ))}
-        </div>
+        {CONTINUE_TABS.map(({ tab, label }) => (
+          <motion.button
+            key={tab}
+            type="button"
+            onClick={() => onOpenVaultTab(tab)}
+            aria-label={`Open ${tab === 'iptv' ? 'IPTV' : label}`}
+            whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+            transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 28, stiffness: 420 }}
+            className="press-sm flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[16px] text-white/55 outline-offset-[-2px] transition-colors hover:text-white/80 active:bg-white/[0.06]"
+          >
+            <TabGlyph tab={tab} size={21} />
+            <span className="text-[10px] font-medium tracking-[-0.01em] text-white/50">{label}</span>
+          </motion.button>
+        ))}
+
+        <motion.button
+          type="button"
+          onClick={onOpenVault}
+          aria-label="Open Vault"
+          whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+          transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 28, stiffness: 420 }}
+          className="press-sm flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[16px] text-white/55 outline-offset-[-2px] transition-colors hover:text-white/80 active:bg-white/[0.06]"
+        >
+          <Icon icon={Library} size="lg" />
+          <span className="text-[10px] font-medium tracking-[-0.01em] text-white/50">Vault</span>
+        </motion.button>
       </div>
     </nav>
   )

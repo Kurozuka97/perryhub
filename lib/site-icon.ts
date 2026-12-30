@@ -128,10 +128,10 @@ export function isLowResolutionIcon(naturalWidth: number): boolean {
   return Number.isFinite(naturalWidth) && naturalWidth > 0 && naturalWidth < MIN_ICON_DIMENSION
 }
 
-/** Tile corner radius: ~27% of the size, clamped to 8–16px. */
+/** Tile corner radius: ~24% of the size, clamped to 8–24px. */
 export function siteIconRadius(size: number): number {
   if (!Number.isFinite(size) || size <= 0) return 8
-  return Math.min(16, Math.max(8, Math.round(size * 0.27)))
+  return Math.min(24, Math.max(8, Math.round(size * 0.24)))
 }
 
 /** True for the Google S2 / DuckDuckGo favicon candidates (contain, inset). */
@@ -179,6 +179,34 @@ export function monogramPaletteFor(seed: string): { foreground: string; backgrou
   const key = (seed || '?').trim().toLowerCase() || '?'
   const foreground = MONOGRAM_PALETTE[hashSeed(key) % MONOGRAM_PALETTE.length]
   return { foreground, background: `${foreground}${MONOGRAM_BG_ALPHA}` }
+}
+
+export interface CoverPalette {
+  /** Three gradient stops from light to deep. */
+  from: string
+  via: string
+  to: string
+  /** Soft glow colour behind the icon tile. */
+  glow: string
+}
+
+const COVER_PALETTES: readonly CoverPalette[] = [
+  { from: '#2b3f8f', via: '#1b2452', to: '#090b18', glow: '#7ea0ff' },
+  { from: '#5a2a6e', via: '#341b52', to: '#100920', glow: '#d09aff' },
+  { from: '#0f4a56', via: '#0c2f3c', to: '#061116', glow: '#6fe3f2' },
+  { from: '#6b3218', via: '#402012', to: '#150a06', glow: '#ffb36b' },
+  { from: '#5b1f3f', via: '#35122a', to: '#140710', glow: '#ff8fc6' },
+  { from: '#2f4b1e', via: '#1c2e15', to: '#090f07', glow: '#a7e56f' },
+  { from: '#4d2d6b', via: '#2a1b4a', to: '#0d091a', glow: '#b99bff' },
+  { from: '#1d3b66', via: '#14264a', to: '#070d1a', glow: '#7cc4ff' },
+  { from: '#6a1e2c', via: '#3c1320', to: '#150709', glow: '#ff8c98' },
+  { from: '#33525a', via: '#1e3238', to: '#081012', glow: '#8fe4ee' },
+]
+
+/** Deterministic three-stop Cover Field gradient palette for a source/site. */
+export function coverPaletteFor(seed: string): CoverPalette {
+  const key = (seed || '?').trim().toLowerCase() || '?'
+  return COVER_PALETTES[hashSeed(key) % COVER_PALETTES.length]
 }
 
 const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u

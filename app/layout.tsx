@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Bebas_Neue, Outfit, JetBrains_Mono } from 'next/font/google'
+import { DM_Mono, Inter_Tight } from 'next/font/google'
 import Script from 'next/script'
 import './globals.css'
 import ErrorBoundary from '@/components/ErrorBoundary'
@@ -7,21 +7,16 @@ import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import { buildSplashScreens, DEFAULT_THEME_COLOR } from '@/lib/pwa'
 
 // Self-hosted at build time (no render-blocking @import waterfall, works offline).
-const fontDisplay = Bebas_Neue({
-  weight: '400',
+const fontBody = Inter_Tight({
   subsets: ['latin'],
-  variable: '--font-display',
-  display: 'swap',
-})
-
-const fontBody = Outfit({
-  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
   variable: '--font-body',
   display: 'swap',
 })
 
-const fontMono = JetBrains_Mono({
+const fontMono = DM_Mono({
   subsets: ['latin'],
+  weight: ['400', '500'],
   variable: '--font-mono',
   display: 'swap',
 })
@@ -66,10 +61,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${fontDisplay.variable} ${fontBody.variable} ${fontMono.variable}`}
-    >
+    <html lang="en" className={`${fontBody.variable} ${fontMono.variable}`}>
       <body>
         <ErrorBoundary>
           {children}

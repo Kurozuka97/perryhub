@@ -31,37 +31,29 @@ export default class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback
       }
       return (
-        <div className="fixed inset-0 flex items-center justify-center p-6" style={{ background: '#060d0e' }}>
+        <div className="app-shell fixed inset-0 flex items-center justify-center p-6">
           <div
-            className="w-full max-w-xl rounded-xl p-6 text-center"
-            style={{
-              background: 'rgba(10, 26, 27, 0.96)',
-              border: '1px solid rgba(0,201,201,0.18)',
-              boxShadow: '0 24px 80px rgba(0,0,0,0.45)',
-            }}
+            role="alert"
+            className="glass-panel w-full max-w-sm rounded-[28px] p-6 text-center shadow-tv-lg"
           >
-            <h2
-              className="mb-3"
-              style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: 30, letterSpacing: 2, color: '#ff4444' }}
+            <span
+              aria-hidden="true"
+              className="mx-auto flex h-14 w-14 items-center justify-center rounded-[18px] border border-[#FF453A]/30 bg-[#FF453A]/15 text-[24px] font-bold text-[#FF8A80]"
             >
-              Something Went Wrong
+              !
+            </span>
+            <h2 className="mt-4 text-[22px] font-semibold leading-tight tracking-[-0.025em] text-[#F5F5F7]">
+              Something went wrong
             </h2>
-            <p className="mb-5" style={{ color: 'rgba(232,245,245,0.78)', lineHeight: 1.6 }}>
-              An unexpected error occurred. Please try refreshing the page.
+            <p className="mt-2 text-[13.5px] leading-relaxed text-white/55">
+              An unexpected error occurred. Refresh to get back to your shelf.
             </p>
             <button
               onClick={() => window.location.reload()}
               type="button"
-              className="min-h-[44px] px-4 py-2 rounded transition-colors cursor-pointer bg-[rgba(0,201,201,0.12)] hover:bg-[rgba(0,201,201,0.2)] text-[#00c9c9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00c9c9]"
-              style={{
-                border: '1px solid rgba(0,201,201,0.28)',
-                fontFamily: 'var(--font-mono), monospace',
-                fontSize: 11,
-                letterSpacing: 1,
-                textTransform: 'uppercase',
-              }}
+              className="btn-primary press mt-5 w-full text-[14.5px]"
             >
-              Refresh Page
+              Refresh page
             </button>
           </div>
         </div>

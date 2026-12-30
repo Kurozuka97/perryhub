@@ -31,6 +31,10 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
 
   if (!mounted) return null
 
+  const onAir = status === 'playing'
+  const bugLabel = onAir ? 'ON AIR' : status === 'error' ? 'OFF AIR' : 'TUNING IN'
+  const bugColor = onAir ? '#FF453A' : status === 'error' ? '#FF6961' : '#FF9F0A'
+
   return createPortal(
     <div
       ref={containerRef}
@@ -38,44 +42,57 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
       aria-modal="true"
       aria-label={`Playing ${name}`}
       tabIndex={-1}
-      className="fixed inset-0 z-[200] flex flex-col outline-none"
-      style={{ background: '#000', width: '100%' }}
+      className="fixed inset-0 z-[200] flex flex-col bg-black outline-none"
+      style={{ width: '100%' }}
     >
       {/* Header */}
       <div
-        className="shrink-0 flex items-center justify-between gap-3 px-4 md:px-6 py-2"
+        className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-2 md:px-6"
         style={{
-          background: 'rgba(5,9,10,0.95)',
-          borderBottom: '1px solid rgba(255,255,255,0.07)',
+          background: 'rgba(8,8,10,0.92)',
+          WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+          backdropFilter: 'blur(24px) saturate(160%)',
           paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
           paddingLeft: 'max(1rem, env(safe-area-inset-left))',
           paddingRight: 'max(1rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-2 h-2 rounded-full shrink-0"
-            aria-hidden="true"
+        <div className="flex min-w-0 items-center gap-3">
+          {/* ON AIR channel bug */}
+          <span
+            className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1"
             style={{
-              background: status === 'playing' ? '#00ff88' : status === 'error' ? '#f87171' : '#ff8c42',
-              boxShadow: status === 'playing' ? '0 0 8px rgba(0,255,136,0.55)' : 'none',
-              animation: status === 'loading' ? 'pulse 1.5s infinite' : 'none',
+              borderColor: `${bugColor}55`,
+              background: `${bugColor}1c`,
             }}
-          />
-          <span aria-live="polite" style={{ fontFamily: mono, fontSize: 11, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: 1 }}>
-            {status === 'playing' ? 'LIVE' : status === 'error' ? 'ERROR' : 'LOADING'}
+          >
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full"
+              style={{
+                background: bugColor,
+                boxShadow: onAir ? `0 0 8px ${bugColor}` : 'none',
+                animation: status === 'loading' ? 'pulse 1.2s ease-in-out infinite' : undefined,
+              }}
+            />
+            <span
+              aria-live="polite"
+              className="text-[10px] font-semibold tracking-[0.08em]"
+              style={{ color: bugColor }}
+            >
+              {bugLabel}
+            </span>
           </span>
-          <span className="truncate" style={{ fontFamily: mono, fontSize: 11, color: 'rgba(238,247,247,0.6)', textTransform: 'uppercase' }}>
+          <span className="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-[#F5F5F7]">
             {name}
           </span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="press shrink-0 flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-full hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent bg-transparent cursor-pointer"
-          style={{ fontFamily: mono, fontSize: 10, color: 'rgba(238,247,247,0.65)', border: '1px solid rgba(255,255,255,0.1)', textTransform: 'uppercase', letterSpacing: 1 }}
+          className="press glass flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.1] px-4 text-[13px] font-medium text-white/80 hover:text-white"
         >
-          <Icon icon={X} size="xs" />
+          <Icon icon={X} size="sm" />
           Back
         </button>
       </div>
@@ -83,36 +100,31 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
       {/* Error State */}
       {status === 'error' && (
         <div
-          className="absolute inset-0 flex flex-col items-center justify-center gap-4 z-10 px-6 text-center app-shell"
+          className="app-shell absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 px-6 text-center"
           style={{
             paddingTop: 'env(safe-area-inset-top)',
             paddingBottom: 'env(safe-area-inset-bottom)',
           }}
           role="alert"
         >
-          <div style={{
-            width: 52, height: 52, borderRadius: '50%',
-            background: 'rgba(248,113,113,0.1)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <Icon icon={CircleAlert} size="lg" className="text-[#f87171]" />
+          <div className="glass flex h-16 w-16 items-center justify-center rounded-full text-[#FF6961]">
+            <Icon icon={CircleAlert} size="lg" />
           </div>
-          <p style={{ fontFamily: mono, fontSize: 11, color: '#f87171', textTransform: 'uppercase', letterSpacing: 2 }}>
-            Stream Unavailable
+          <p
+            className="mt-1 text-[11px] font-semibold tracking-[0.12em] text-[#FF6961]"
+            style={{ fontFamily: mono }}
+          >
+            OFF AIR
           </p>
-          <p style={{ fontFamily: mono, fontSize: 10, color: 'rgba(238,247,247,0.5)', textTransform: 'uppercase', letterSpacing: 1 }}>
-            {name}
-          </p>
-          <p style={{ fontFamily: mono, fontSize: 10, color: 'rgba(238,247,247,0.4)', maxWidth: 280, lineHeight: 1.6 }}>
+          <h2 className="text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[#F5F5F7]">
+            Stream unavailable
+          </h2>
+          <p className="text-[14px] font-medium text-white/55">{name}</p>
+          <p className="max-w-[300px] text-[13px] leading-relaxed text-white/40">
             The channel may be offline, HTTP-only, or blocked in your browser.
           </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="press mt-2 min-h-[44px] px-5 py-2 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent bg-transparent cursor-pointer"
-            style={{ fontFamily: mono, fontSize: 10, color: 'var(--accent)', border: '1px solid rgb(var(--accent-rgb) / 0.3)', textTransform: 'uppercase', letterSpacing: 1 }}
-          >
-            Go Back
+          <button type="button" onClick={onClose} className="btn-primary press mt-3 px-6 text-[14px]">
+            Go back
           </button>
         </div>
       )}
@@ -120,7 +132,7 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
       {/* Video — flex-1 keeps controls clear of the home indicator / toolbar */}
       <video
         ref={videoRef}
-        className="flex-1 w-full min-h-0"
+        className="min-h-0 w-full flex-1"
         controls
         autoPlay
         playsInline

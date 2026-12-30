@@ -14,7 +14,7 @@ import {
 } from 'firebase/auth'
 import { doc, setDoc, onSnapshot, getDoc } from 'firebase/firestore'
 import { auth, db, APP_ID } from '@/lib/firebase'
-import { UserSettings, BookmarkedSource, RecentSource, Source } from '@/lib/types'
+import { UserSettings, BookmarkedSource, RecentSource, Source, normalizeAccentId } from '@/lib/types'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
 import { safeStorage } from '@/lib/storage'
 import {
@@ -28,11 +28,16 @@ const DEFAULT_SETTINGS: UserSettings = {
   prefLang: 'all',
   bookmarks: [],
   recents: [],
-  accent: 'teal',
+  accent: 'blue',
   amoled: false,
   iptvFavorites: [],
   preferExternal: false,
   customSites: [],
+}
+
+/** Keeps older stored profiles on a current accent id. */
+function normalizeSettings(settings: UserSettings): UserSettings {
+  return { ...settings, accent: normalizeAccentId(settings.accent) }
 }
 
 const MAX_RECENTS = 10
@@ -362,7 +367,7 @@ export function useFirebase() {
     const cacheKey = SETTINGS_CACHE_PREFIX + (perryId || user!.uid)
     const cached = safeStorage.getJSON<Partial<UserSettings>>(cacheKey)
     if (cached) {
-      setSettings({ ...DEFAULT_SETTINGS, ...cached })
+      setSettings(normalizeSettings({ ...DEFAULT_SETTINGS, ...cached }))
     }
 
     const ref = doc(db, path)
@@ -371,7 +376,7 @@ export function useFirebase() {
       (snap) => {
         if (deletingAccountRef.current) return
         if (snap.exists()) {
-          const merged = { ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) }
+          const merged = normalizeSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) })
           setSettings(merged)
           safeStorage.setJSON(cacheKey, merged)
         } else {
@@ -435,7 +440,7 @@ export function useFirebase() {
         const ref = doc(db, docPath)
         const snap = await getDoc(ref)
         const existing: UserSettings = snap.exists()
-          ? { ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) }
+          ? normalizeSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<UserSettings>) })
           : DEFAULT_SETTINGS
         const merged = mergeGuestSettings(existing, guest as Partial<UserSettings>, { preferGuestPrefs })
         await setDoc(ref, { ...merged, updatedAt: new Date().toISOString() }, { merge: true })

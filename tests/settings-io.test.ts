@@ -22,7 +22,7 @@ function baseSettings(overrides: Partial<UserSettings> = {}): UserSettings {
     prefLang: 'all',
     bookmarks: [],
     recents: [],
-    accent: 'teal',
+    accent: 'blue',
     amoled: false,
     iptvFavorites: [],
     preferExternal: false,
@@ -36,7 +36,7 @@ test('sanitizeSettingsPatch keeps valid fields and drops unknown ones', () => {
       showNSFW: true,
       amoled: true,
       preferExternal: true,
-      accent: 'violet',
+      accent: 'lilac',
       prefLang: 'EN',
       updatedAt: '2000-01-01T00:00:00.000Z',
       hacker: 'nope',
@@ -47,7 +47,7 @@ test('sanitizeSettingsPatch keeps valid fields and drops unknown ones', () => {
     showNSFW: true,
     amoled: true,
     preferExternal: true,
-    accent: 'violet',
+    accent: 'lilac',
     prefLang: 'EN',
   })
   assert.equal('updatedAt' in patch, false)
@@ -55,16 +55,16 @@ test('sanitizeSettingsPatch keeps valid fields and drops unknown ones', () => {
 
 test('drops legacy dnsProvider values from stored settings and backups', () => {
   const patch = sanitizeSettingsPatch(
-    { accent: 'violet', dnsProvider: 'https://dns.google/resolve', prefLang: 'EN' },
+    { accent: 'lilac', dnsProvider: 'https://dns.google/resolve', prefLang: 'EN' },
     NOW,
   )
-  assert.deepEqual(patch, { accent: 'violet', prefLang: 'EN' })
+  assert.deepEqual(patch, { accent: 'lilac', prefLang: 'EN' })
 
   const parsed = parseSettingsFile(
     JSON.stringify({
       app: SETTINGS_EXPORT_APP,
       version: SETTINGS_EXPORT_VERSION,
-      settings: { accent: 'violet', dnsProvider: 'https://dns.google/resolve' },
+      settings: { accent: 'lilac', dnsProvider: 'https://dns.google/resolve' },
     }),
   )
   assert.equal(parsed.ok, true)
@@ -79,6 +79,12 @@ test('sanitizeSettingsPatch rejects invalid accent and language values', () => {
   assert.deepEqual(patch, {})
   assert.deepEqual(sanitizeSettingsPatch(null), {})
   assert.deepEqual(sanitizeSettingsPatch([]), {})
+})
+
+test('sanitizeSettingsPatch migrates legacy accent ids to the Living Room palette', () => {
+  assert.deepEqual(sanitizeSettingsPatch({ accent: 'teal' }), { accent: 'blue' })
+  assert.deepEqual(sanitizeSettingsPatch({ accent: 'orange' }), { accent: 'tangerine' })
+  assert.deepEqual(sanitizeSettingsPatch({ accent: 'violet' }), { accent: 'lilac' })
 })
 
 test('sanitizeSettingsPatch normalizes bookmarks, recents and favorites', () => {
@@ -121,7 +127,7 @@ test('sanitizeSettingsPatch normalizes bookmarks, recents and favorites', () => 
 test('exportSettingsText produces a versioned envelope that round-trips', () => {
   const settings = baseSettings({
     showNSFW: true,
-    accent: 'orange',
+    accent: 'tangerine',
     bookmarks: [{ url: 'https://example.com/a', name: 'A', lang: 'EN', nsfw: 0, addedAt: NOW }],
     recents: [{ url: 'https://example.com/b', name: 'B', lang: 'JP', nsfw: 1, visitedAt: NOW, visits: 3, note: 'S2 E5' }],
     iptvFavorites: ['https://example.com/stream.m3u8'],
@@ -142,10 +148,10 @@ test('exportSettingsText produces a versioned envelope that round-trips', () => 
 })
 
 test('parseSettingsFile accepts a bare settings object', () => {
-  const result = parseSettingsFile(JSON.stringify({ accent: 'violet', bookmarks: [] }))
+  const result = parseSettingsFile(JSON.stringify({ accent: 'lilac', bookmarks: [] }))
   assert.equal(result.ok, true)
   if (!result.ok) return
-  assert.deepEqual(result.settings, { accent: 'violet', bookmarks: [] })
+  assert.deepEqual(result.settings, { accent: 'lilac', bookmarks: [] })
 })
 
 test('parseSettingsFile rejects bad input with helpful errors', () => {
@@ -169,8 +175,8 @@ test('parseSettingsFile rejects bad input with helpful errors', () => {
 
 test('hasMeaningfulGuestData ignores untouched defaults', () => {
   assert.equal(hasMeaningfulGuestData(baseSettings()), false)
-  assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'teal', prefLang: 'all' })), false)
-  assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'orange' })), true)
+  assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'blue', prefLang: 'all' })), false)
+  assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'tangerine' })), true)
   assert.equal(hasMeaningfulGuestData(baseSettings({ amoled: true })), true)
   assert.equal(
     hasMeaningfulGuestData(baseSettings({
@@ -183,7 +189,7 @@ test('hasMeaningfulGuestData ignores untouched defaults', () => {
 
 test('mergeGuestSettings unions data without losing either side', () => {
   const existing = baseSettings({
-    accent: 'violet',
+    accent: 'lilac',
     amoled: true,
     prefLang: 'JP',
     bookmarks: [{ url: 'https://example.com/account', name: 'Account', lang: 'EN', nsfw: 0, addedAt: NOW }],
@@ -191,7 +197,7 @@ test('mergeGuestSettings unions data without losing either side', () => {
     iptvFavorites: ['https://example.com/account.m3u8'],
   })
   const guest: SettingsPatch = {
-    accent: 'orange',
+    accent: 'tangerine',
     amoled: false,
     showNSFW: true,
     bookmarks: [
@@ -207,7 +213,7 @@ test('mergeGuestSettings unions data without losing either side', () => {
 
   // Logging into an existing account keeps the account's appearance prefs.
   const keepAccount = mergeGuestSettings(existing, guest)
-  assert.equal(keepAccount.accent, 'violet')
+  assert.equal(keepAccount.accent, 'lilac')
   assert.equal(keepAccount.amoled, true)
   assert.equal(keepAccount.showNSFW, false)
   assert.equal(keepAccount.prefLang, 'JP')
@@ -228,7 +234,7 @@ test('mergeGuestSettings unions data without losing either side', () => {
 
   // New account / returning guest: the guest's preferences win.
   const guestWins = mergeGuestSettings(existing, guest, { preferGuestPrefs: true })
-  assert.equal(guestWins.accent, 'orange')
+  assert.equal(guestWins.accent, 'tangerine')
   assert.equal(guestWins.amoled, false)
   assert.equal(guestWins.showNSFW, true)
   assert.equal(guestWins.prefLang, 'JP')

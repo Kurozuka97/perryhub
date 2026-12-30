@@ -15,12 +15,12 @@ export default function Toggle({ enabled, onToggle, label, description }: Props)
       role="switch"
       aria-checked={enabled}
       onClick={onToggle}
-      className="press-sm flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-4 bg-transparent px-4 py-3 text-left outline-offset-[-2px]"
+      className="press-sm flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-4 bg-transparent px-4 py-3 text-left outline-offset-[-2px]"
     >
       <span className="flex min-w-0 flex-col">
-        <span className="text-[14px] font-medium leading-snug text-white/90">{label}</span>
+        <span className="text-[14px] font-medium leading-snug text-[#F5F5F7]">{label}</span>
         {description && (
-          <span className="mt-0.5 text-[11.5px] leading-snug text-white/45">{description}</span>
+          <span className="mt-0.5 text-[12px] leading-snug text-white/45">{description}</span>
         )}
       </span>
 

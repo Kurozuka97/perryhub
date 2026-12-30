@@ -20,8 +20,6 @@ interface Props {
   className?: string
 }
 
-const mono = 'var(--font-mono), monospace'
-
 /**
  * Touch-friendly replacement for native <select>. On iOS native selects
  * render as un-themeable light sheets, so this opens a spring bottom-sheet
@@ -48,19 +46,11 @@ export default function Picker({ value, options, onChange, ariaLabel, style, cla
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`press-sm inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-left uppercase outline-offset-2 ${className}`}
-        style={{
-          background: 'var(--surface-2)',
-          border: '1px solid var(--border)',
-          fontFamily: mono,
-          fontSize: 11,
-          color: 'var(--accent)',
-          letterSpacing: 0.8,
-          ...style,
-        }}
+        className={`press-sm inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-full border border-white/[0.1] bg-white/[0.06] px-4 text-left text-[13px] font-medium text-accent outline-offset-2 hover:bg-white/[0.09] ${className}`}
+        style={style}
       >
         <span className="max-w-[150px] truncate">{selected?.label ?? value}</span>
-        <Icon icon={ChevronDown} size="xs" />
+        <Icon icon={ChevronDown} size="xs" className="text-white/45" />
       </button>
 
       {mounted &&
@@ -74,7 +64,7 @@ export default function Picker({ value, options, onChange, ariaLabel, style, cla
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.16 }}
                   onClick={close}
-                  className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+                  className="absolute inset-0 bg-black/70 backdrop-blur-sm"
                   aria-hidden="true"
                 />
                 <motion.div
@@ -86,27 +76,21 @@ export default function Picker({ value, options, onChange, ariaLabel, style, cla
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 36, scale: 0.98 }}
                   transition={{ type: 'spring', damping: 32, stiffness: 380 }}
-                  className="relative w-full max-h-[68dvh] overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-white/[0.09] bg-surface outline-none md:max-w-sm md:rounded-[28px] md:border"
-                  style={{
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
-                    paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
-                  }}
+                  className="relative max-h-[68dvh] w-full overflow-y-auto overscroll-contain rounded-t-[32px] border-t border-white/[0.09] bg-[var(--surface-solid)] shadow-tv-lg outline-none md:max-w-sm md:rounded-[32px] md:border"
+                  style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}
                 >
-                  <div aria-hidden="true" className="flex justify-center pt-2.5 pb-1 md:hidden">
-                    <div className="h-1 w-10 rounded-full bg-white/20" />
+                  <div aria-hidden="true" className="flex justify-center pb-1 pt-2.5 md:hidden">
+                    <div className="h-1 w-10 rounded-full bg-white/30" />
                   </div>
-                  <div
-                    className="sticky top-0 z-10 flex items-center justify-between border-b border-white/[0.06] px-5 pb-2 pt-2"
-                    style={{ background: 'var(--surface)' }}
-                  >
-                    <span className="text-[10px] uppercase tracking-[0.18em] text-white/40" style={{ fontFamily: mono }}>
+                  <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/[0.06] bg-[var(--surface-solid)] px-5 pb-2 pt-2">
+                    <span className="text-[13px] font-semibold tracking-[-0.01em] text-white/60">
                       {ariaLabel}
                     </span>
                     <button
                       type="button"
                       onClick={close}
                       aria-label="Close picker"
-                      className="press -mr-3 flex h-11 w-11 items-center justify-center rounded-full text-white/55 hover:text-white"
+                      className="press -mr-2 flex h-11 w-11 items-center justify-center rounded-full text-white/55 hover:text-white"
                     >
                       <Icon icon={X} size="sm" />
                     </button>
@@ -124,12 +108,9 @@ export default function Picker({ value, options, onChange, ariaLabel, style, cla
                             onChange(option.value)
                             setOpen(false)
                           }}
-                          className="press-sm flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 px-5 text-left uppercase"
+                          className="press-sm flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 px-5 text-left text-[15px] font-medium transition-colors"
                           style={{
-                            fontFamily: mono,
-                            fontSize: 12,
-                            letterSpacing: 0.8,
-                            color: isSelected ? 'var(--accent)' : 'rgba(238,247,247,0.72)',
+                            color: isSelected ? 'var(--accent)' : 'rgba(245,245,247,0.78)',
                             background: isSelected ? 'rgb(var(--accent-rgb) / 0.1)' : 'transparent',
                           }}
                         >
