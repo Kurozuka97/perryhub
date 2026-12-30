@@ -79,6 +79,8 @@ export interface UserSettings {
   accent?: AccentId
   /** True-black background for OLED screens. */
   amoled?: boolean
+  /** Profile icon: `preset:<id>` or an uploaded `data:image/...` URL. */
+  avatar?: string
   /** Saved IPTV stream URLs. */
   iptvFavorites?: string[]
   /** Prefer opening sources in a new browser tab instead of embedded. */

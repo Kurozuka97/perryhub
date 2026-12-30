@@ -11,6 +11,7 @@ import type {
 } from './types.ts'
 import { ACCENT_OPTIONS, normalizeAccentId } from './types.ts'
 import { normalizeIconUrl } from './site-icon.ts'
+import { isDefaultAvatar, sanitizeAvatar } from './avatar.ts'
 import {
   MAX_CUSTOM_SITES,
   MAX_CUSTOM_SITE_NAME,
@@ -36,6 +37,7 @@ export type SettingsPatch = Partial<
     | 'recents'
     | 'accent'
     | 'amoled'
+    | 'avatar'
     | 'iptvFavorites'
     | 'preferExternal'
     | 'customSites'
@@ -228,6 +230,10 @@ export function sanitizeSettingsPatch(input: unknown, now = new Date().toISOStri
   if (typeof input.accent === 'string' && (ACCENT_IDS.has(input.accent) || LEGACY_ACCENT_IDS.has(input.accent))) {
     patch.accent = normalizeAccentId(input.accent)
   }
+  if (typeof input.avatar === 'string') {
+    const avatar = sanitizeAvatar(input.avatar)
+    if (avatar) patch.avatar = avatar
+  }
   if (typeof input.prefLang === 'string') {
     const lang = input.prefLang.trim()
     if (lang && lang.length <= 24 && /^[a-zA-Z0-9_-]+$/.test(lang)) patch.prefLang = lang
@@ -310,6 +316,7 @@ export function hasMeaningfulGuestData(settings: UserSettings): boolean {
     settings.showNSFW === true ||
     settings.amoled === true ||
     settings.preferExternal === true ||
+    !isDefaultAvatar(settings.avatar) ||
     normalizeAccentId(settings.accent) !== 'blue' ||
     (!!settings.prefLang && settings.prefLang !== 'all')
   )
@@ -407,8 +414,15 @@ export function mergeGuestSettings(
       next.accent = normalizeAccentId(guest.accent)
     }
     if (guest.prefLang) next.prefLang = guest.prefLang
+    if (guest.avatar !== undefined) {
+      const guestAvatar = sanitizeAvatar(guest.avatar)
+      if (guestAvatar) next.avatar = guestAvatar
+    }
   }
 
   next.accent = normalizeAccentId(next.accent)
+  const avatar = sanitizeAvatar(next.avatar)
+  if (avatar) next.avatar = avatar
+  else delete next.avatar
   return next
 }

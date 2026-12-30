@@ -18,6 +18,7 @@ import {
   LoaderCircle,
   LogOut,
   Palette,
+  Pencil,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -29,6 +30,8 @@ import Toggle from './Toggle'
 import Picker from './Picker'
 import Icon from './Icon'
 import BrandMark from './BrandMark'
+import UserAvatar from './UserAvatar'
+import AvatarPickerDialog from './AvatarPickerDialog'
 import { useDialog } from '@/hooks/useDialog'
 import type { AuthResult } from '@/hooks/useFirebase'
 
@@ -188,6 +191,9 @@ export default function SettingsPanel({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [backupMsg, setBackupMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
   const [importing, setImporting] = useState(false)
+
+  // Profile icon picker — sits above the Settings panel.
+  const [avatarOpen, setAvatarOpen] = useState(false)
 
   // Change-password dialog
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -534,16 +540,17 @@ export default function SettingsPanel({
                   style={{ background: 'rgb(var(--accent-rgb) / 0.2)' }}
                 />
                 <div className="relative flex items-center gap-4">
-                  {isUser ? (
-                    <BrandMark size={52} />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="glass flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] border border-white/[0.09] text-white/60"
+                  <span className="relative shrink-0">
+                    <UserAvatar avatar={settings.avatar} isUser={isUser} size={52} shape="tile" />
+                    <button
+                      type="button"
+                      onClick={() => setAvatarOpen(true)}
+                      aria-label="Change profile icon"
+                      className="press absolute -bottom-1 -right-1 flex h-[26px] w-[26px] items-center justify-center rounded-full border border-white/[0.12] bg-[var(--surface-solid)] text-white/70 shadow-tv-sm hover:text-white"
                     >
-                      <Icon icon={UserRound} size="xl" />
-                    </span>
-                  )}
+                      <Icon icon={Pencil} size="xs" />
+                    </button>
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[19px] font-semibold leading-tight tracking-[-0.02em] text-[#F5F5F7]">
                       {isUser ? perryId : 'Guest'}
@@ -933,6 +940,15 @@ export default function SettingsPanel({
         </motion.div>
       )}
     </AnimatePresence>
+
+    {/* Profile icon picker — sits above Settings */}
+    <AvatarPickerDialog
+      open={avatarOpen}
+      avatar={settings.avatar}
+      isUser={isUser}
+      onClose={() => setAvatarOpen(false)}
+      onSave={onSave}
+    />
 
     {/* Delete-account confirmation — sits above Settings */}
     <AnimatePresence>

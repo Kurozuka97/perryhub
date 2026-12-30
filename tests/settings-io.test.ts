@@ -38,6 +38,7 @@ test('sanitizeSettingsPatch keeps valid fields and drops unknown ones', () => {
       preferExternal: true,
       accent: 'lilac',
       prefLang: 'EN',
+      avatar: 'preset:fox',
       updatedAt: '2000-01-01T00:00:00.000Z',
       hacker: 'nope',
     },
@@ -49,8 +50,19 @@ test('sanitizeSettingsPatch keeps valid fields and drops unknown ones', () => {
     preferExternal: true,
     accent: 'lilac',
     prefLang: 'EN',
+    avatar: 'preset:fox',
   })
   assert.equal('updatedAt' in patch, false)
+})
+
+test('sanitizeSettingsPatch drops invalid avatar values', () => {
+  assert.deepEqual(sanitizeSettingsPatch({ avatar: 'preset:missing' }, NOW), {})
+  assert.deepEqual(sanitizeSettingsPatch({ avatar: 'javascript:alert(1)' }, NOW), {})
+  assert.deepEqual(sanitizeSettingsPatch({ avatar: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }, NOW), {})
+  assert.deepEqual(sanitizeSettingsPatch({ avatar: '' }, NOW), {})
+  // A valid uploaded data URL survives a settings import.
+  const dataUrl = 'data:image/webp;base64,aGVsbG8='
+  assert.deepEqual(sanitizeSettingsPatch({ avatar: dataUrl }, NOW), { avatar: dataUrl })
 })
 
 test('drops legacy dnsProvider values from stored settings and backups', () => {
@@ -176,6 +188,9 @@ test('parseSettingsFile rejects bad input with helpful errors', () => {
 test('hasMeaningfulGuestData ignores untouched defaults', () => {
   assert.equal(hasMeaningfulGuestData(baseSettings()), false)
   assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'blue', prefLang: 'all' })), false)
+  // The default avatar is not meaningful guest data; a chosen one is.
+  assert.equal(hasMeaningfulGuestData(baseSettings({ avatar: 'preset:default' })), false)
+  assert.equal(hasMeaningfulGuestData(baseSettings({ avatar: 'preset:fox' })), true)
   assert.equal(hasMeaningfulGuestData(baseSettings({ accent: 'tangerine' })), true)
   assert.equal(hasMeaningfulGuestData(baseSettings({ amoled: true })), true)
   assert.equal(
@@ -211,7 +226,8 @@ test('mergeGuestSettings unions data without losing either side', () => {
     iptvFavorites: ['https://example.com/guest.m3u8', 'https://example.com/account.m3u8'],
   }
 
-  // Logging into an existing account keeps the account's appearance prefs.
+  // Logging into an existing account keeps the account's appearance prefs
+  // (avatar included; a bare preset:default on the guest side is ignored).
   const keepAccount = mergeGuestSettings(existing, guest)
   assert.equal(keepAccount.accent, 'lilac')
   assert.equal(keepAccount.amoled, true)
@@ -238,6 +254,20 @@ test('mergeGuestSettings unions data without losing either side', () => {
   assert.equal(guestWins.amoled, false)
   assert.equal(guestWins.showNSFW, true)
   assert.equal(guestWins.prefLang, 'JP')
+})
+
+test('mergeGuestSettings carries the guest avatar when preferences win', () => {
+  const existing = baseSettings()
+  const guest: SettingsPatch = { avatar: 'preset:fox' }
+  // Without preferGuestPrefs the account's look (default) is kept.
+  assert.equal(mergeGuestSettings(existing, guest).avatar, undefined)
+  // With preferGuestPrefs the guest's chosen icon is applied.
+  assert.equal(mergeGuestSettings(existing, guest, { preferGuestPrefs: true }).avatar, 'preset:fox')
+  // Invalid guest avatar values never make it into the merged profile.
+  assert.equal(
+    mergeGuestSettings(existing, { avatar: 'javascript:alert(1)' }, { preferGuestPrefs: true }).avatar,
+    undefined,
+  )
 })
 
 test('sanitizeSettingsPatch normalizes customSites (url, dedupe, limit, emoji, id)', () => {

@@ -6,6 +6,7 @@ import { isPublicHttpUrl } from '@/lib/net'
 import Icon from './Icon'
 import BrandMark from './BrandMark'
 import TabGlyph from './TabGlyph'
+import UserAvatar from './UserAvatar'
 
 interface Props {
   onOpenVault: () => void
@@ -18,6 +19,8 @@ interface Props {
   rawUrl?: string
   authMode: 'loading' | 'auth' | 'guest' | 'user'
   perryId: string | null
+  /** Chosen profile icon (preset id or uploaded image), rendered in the avatar button. */
+  avatar?: string | null
   onOpenSettings: () => void
   /** Vault overlay state, used to highlight the active capsule item on desktop. */
   activeVaultTab?: VaultTab | null
@@ -46,7 +49,7 @@ function activeKeyFor(activeVaultTab?: VaultTab | null): NavKey {
 
 export default function Navbar({
   onOpenVault, onOpenVaultTab, frameActive, onHome, sourceName, sourceStatus,
-  frameUrl, rawUrl, authMode, perryId, onOpenSettings, activeVaultTab,
+  frameUrl, rawUrl, authMode, perryId, avatar, onOpenSettings, activeVaultTab,
 }: Props) {
   const reduceMotion = useReducedMotion()
 
@@ -88,14 +91,17 @@ export default function Navbar({
     onOpenVaultTab(key)
   }
 
-  const avatar = (
+  const hasCustomAvatar = (avatar || '').startsWith('preset:') || (avatar || '').startsWith('data:image/')
+  const avatarButton = (
     <button
       type="button"
       onClick={onOpenSettings}
       aria-label={authMode === 'user' && perryId ? `Open settings for ${perryId}` : 'Open settings (guest)'}
       className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.05] text-white/75 hover:bg-white/[0.09] hover:text-white"
     >
-      {authMode === 'user' && perryId ? (
+      {hasCustomAvatar ? (
+        <UserAvatar avatar={avatar} isUser={false} size={36} shape="circle" />
+      ) : authMode === 'user' && perryId ? (
         <BrandMark size={28} />
       ) : (
         <Icon icon={UserRound} size="md" />
@@ -213,7 +219,7 @@ export default function Navbar({
               <Icon icon={ExternalLink} size="sm" />
             </button>
           )}
-          {avatar}
+          {avatarButton}
         </div>
       </div>
     </nav>

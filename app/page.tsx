@@ -418,6 +418,7 @@ export default function Home() {
           rawUrl={rawUrl}
           authMode={authMode}
           perryId={perryId}
+          avatar={settings.avatar}
           onOpenSettings={openSettings}
         />
 
