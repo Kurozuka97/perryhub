@@ -304,7 +304,6 @@ function SourceCard({
             iconUrl={source.iconUrl}
             emoji={source.emoji}
             aspect="poster"
-            iconSize={46}
             className="rounded-[16px]"
           >
             {source.nsfw ? (

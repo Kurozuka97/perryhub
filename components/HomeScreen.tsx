@@ -247,7 +247,6 @@ function PosterCard({
           iconUrl={source.iconUrl}
           emoji={source.emoji}
           aspect="poster"
-          iconSize={54}
           className="rounded-[18px]"
         >
           {source.nsfw ? (
@@ -305,7 +304,6 @@ function UpNextCard({
           iconUrl={recent.iconUrl}
           emoji={recent.emoji}
           aspect="wide"
-          iconSize={48}
           className="rounded-[22px]"
         >
           <div
@@ -821,7 +819,6 @@ export default function HomeScreen({
                     iconUrl={featured.iconUrl}
                     emoji={featured.emoji}
                     aspect="hero"
-                    iconSize={84}
                     className="rounded-[28px]"
                   >
                     <div

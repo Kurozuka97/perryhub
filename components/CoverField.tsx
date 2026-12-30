@@ -10,8 +10,6 @@ interface Props {
   emoji?: string
   /** 2:3 poster card, 16:9 wide card or the responsive hero banner. */
   aspect?: 'poster' | 'wide' | 'hero'
-  /** Icon tile size in px inside the field. */
-  iconSize?: number
   className?: string
   /** Overlay content (badges, titles, play controls). */
   children?: React.ReactNode
@@ -23,10 +21,32 @@ const ASPECT_CLASS: Record<NonNullable<Props['aspect']>, string> = {
   hero: 'aspect-[16/10] md:aspect-[21/9]',
 }
 
+/** Inset for the sharp icon art so it sits just inside each field shape. */
+const ASPECT_PADDING: Record<NonNullable<Props['aspect']>, string> = {
+  poster: '6%',
+  wide: '8%',
+  hero: '9%',
+}
+
+/** Favicons render in a frosted tile sized to the shorter field dimension. */
+const ASPECT_FAVICON_STYLE: Record<NonNullable<Props['aspect']>, React.CSSProperties> = {
+  poster: { width: '62%' },
+  wide: { height: '66%' },
+  hero: { height: '58%' },
+}
+
+/** Landscape fields carry title overlays at the bottom, so glyphs sit up top. */
+const ASPECT_GLYPH_PLACEMENT: Record<NonNullable<Props['aspect']>, 'center' | 'top'> = {
+  poster: 'center',
+  wide: 'top',
+  hero: 'top',
+}
+
 /**
- * Generated Cover Field artwork: a deterministic three-stop gradient and soft
- * glow derived from the source hostname, with the real source icon (or its
- * emoji / monogram fallback) centred on top. No poster APIs or external art.
+ * Cover Field artwork: a deterministic three-stop gradient and soft glow
+ * derived from the source hostname, with the real source art filling the
+ * surface (sharp icon over a blurred colour wash) or a large emoji/monogram
+ * fallback. No poster APIs or external art.
  */
 export default function CoverField({
   name,
@@ -35,7 +55,6 @@ export default function CoverField({
   iconUrl,
   emoji,
   aspect = 'poster',
-  iconSize = 56,
   className = '',
   children,
 }: Props) {
@@ -68,17 +87,18 @@ export default function CoverField({
         }}
       />
 
-      {/* Centered source glyph */}
-      <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
-        <SourceIcon
-          pkg={pkg}
-          iconUrl={iconUrl}
-          url={url}
-          emoji={emoji}
-          name={name}
-          size={iconSize}
-        />
-      </div>
+      {/* Full-bleed source art */}
+      <SourceIcon
+        pkg={pkg}
+        iconUrl={iconUrl}
+        url={url}
+        emoji={emoji}
+        name={name}
+        fill
+        fillPadding={ASPECT_PADDING[aspect]}
+        fillFaviconStyle={ASPECT_FAVICON_STYLE[aspect]}
+        fillGlyphPlacement={ASPECT_GLYPH_PLACEMENT[aspect]}
+      />
 
       {children ? <div className="absolute inset-0 z-20">{children}</div> : null}
     </div>

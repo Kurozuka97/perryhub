@@ -275,7 +275,6 @@ function SheetContent({
             iconUrl={source.iconUrl}
             emoji={source.emoji}
             aspect="wide"
-            iconSize={96}
             className="rounded-none"
           />
           <div

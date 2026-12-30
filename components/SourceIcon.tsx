@@ -23,6 +23,18 @@ interface Props {
   /** Skip favicon/package art and render the letter monogram (dialog preview). */
   preferMonogram?: boolean
   size?: number
+  /**
+   * Cover Field mode: fill the parent edge-to-edge with the icon art (sharp
+   * logo over a blurred colour wash) or a large glyph fallback instead of a
+   * fixed-size tile. `size` is ignored for layout in this mode.
+   */
+  fill?: boolean
+  /** Inset around the sharp art in fill mode, as a CSS percentage of width. */
+  fillPadding?: string
+  /** Square frame dimensions for favicons in fill mode (portrait vs landscape). */
+  fillFaviconStyle?: React.CSSProperties
+  /** Where the glyph fallback sits in fill mode — top keeps overlays clear. */
+  fillGlyphPlacement?: 'center' | 'top'
   className?: string
 }
 
@@ -55,6 +67,10 @@ export default function SourceIcon({
   emoji,
   preferMonogram = false,
   size = 44,
+  fill = false,
+  fillPadding = '7%',
+  fillFaviconStyle,
+  fillGlyphPlacement = 'center',
   className = '',
 }: Props) {
   const candidates = useMemo(
@@ -83,6 +99,108 @@ export default function SourceIcon({
 
   const handleLoad = (naturalWidth: number) => {
     if (isLowResolutionIcon(naturalWidth)) skipCurrent()
+  }
+
+  if (fill) {
+    // Cover Field artwork: the resolved icon fills the surface. Source art keeps
+    // its full detail as a large sharp layer; a blurred copy washes the whole
+    // field in the icon's colours. Favicons are small, so they sit in a large
+    // frosted tile instead of being stretched across the whole card.
+    return (
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 block overflow-hidden ${className}`}
+        style={{ borderRadius: 'inherit' }}
+      >
+        {showImage && !favicon ? (
+          <Image
+            key={`wash-${current}`}
+            src={current as string}
+            alt=""
+            width={64}
+            height={64}
+            unoptimized
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 h-full w-full scale-[1.45] object-cover opacity-65"
+            style={{ filter: 'blur(28px) saturate(1.45)' }}
+          />
+        ) : null}
+
+        {showImage ? (
+          favicon ? (
+            <span className="absolute inset-0 z-10 flex items-center justify-center">
+              <span
+                className="relative flex aspect-square items-center justify-center overflow-hidden rounded-[26%] border border-white/[0.16] bg-white/[0.1] shadow-[0_18px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                style={{
+                  ...(fillFaviconStyle ?? { width: '62%' }),
+                  WebkitBackdropFilter: 'blur(20px)',
+                  backdropFilter: 'blur(20px)',
+                }}
+              >
+                <Image
+                  key={current as string}
+                  src={current as string}
+                  alt=""
+                  width={128}
+                  height={128}
+                  unoptimized
+                  loading="lazy"
+                  decoding="async"
+                  onError={skipCurrent}
+                  onLoad={(event) => handleLoad(event.currentTarget.naturalWidth)}
+                  className="h-full w-full object-contain p-[17%]"
+                  style={{ filter: 'drop-shadow(0 5px 12px rgba(0,0,0,0.28))' }}
+                />
+              </span>
+            </span>
+          ) : (
+            <span
+              className="absolute inset-0 z-10 flex items-center justify-center"
+              style={{ padding: fillPadding }}
+            >
+              <Image
+                key={current as string}
+                src={current as string}
+                alt=""
+                width={512}
+                height={512}
+                unoptimized
+                loading="lazy"
+                decoding="async"
+                onError={skipCurrent}
+                onLoad={(event) => handleLoad(event.currentTarget.naturalWidth)}
+                className="h-full w-full min-h-0 min-w-0 object-contain"
+                style={{ filter: 'drop-shadow(0 16px 30px rgba(0,0,0,0.42))' }}
+              />
+            </span>
+          )
+        ) : (
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="xMidYMid meet"
+            className="absolute inset-0 z-10 block h-full w-full"
+            focusable="false"
+          >
+            <text
+              x="50"
+              y={fillGlyphPlacement === 'top' ? (emoji ? 36 : 35) : emoji ? 52 : 53}
+              textAnchor="middle"
+              dominantBaseline="central"
+              style={{
+                fontFamily: emoji ? undefined : 'var(--font-body), sans-serif',
+                fontWeight: emoji ? undefined : 700,
+                fontSize: emoji ? (fillGlyphPlacement === 'top' ? 30 : 42) : glyph.length > 1 ? (fillGlyphPlacement === 'top' ? 32 : 34) : 42,
+                letterSpacing: emoji ? undefined : '-0.03em',
+                fill: emoji ? undefined : palette.foreground,
+              }}
+            >
+              {glyph}
+            </text>
+          </svg>
+        )}
+      </span>
+    )
   }
 
   return (
