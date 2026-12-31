@@ -1,7 +1,8 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { UserSettings, ACCENT_OPTIONS, normalizeAccentId } from '@/lib/types'
+import { UserSettings, ACCENT_OPTIONS } from '@/lib/types'
+import { accentContrastOnDark, MIN_ACCENT_CONTRAST, parseAccent, resolveAccent } from '@/lib/accent'
 import { version } from '@/package.json'
 import { clearAppCache } from '@/lib/idb-cache'
 import { exportSettingsText, mergeGuestSettings, parseSettingsFile } from '@/lib/settings-io'
@@ -60,7 +61,7 @@ interface Props {
 const mono = 'var(--font-mono), monospace'
 
 const TONE = {
-  accent: '#FF9F0A',
+  accent: 'var(--accent)',
   green: '#30D158',
   blue: '#5B8CFF',
   lilac: '#B58CFF',
@@ -109,11 +110,12 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function RowIcon({ color, children }: { color: string; children: ReactNode }) {
+  const background = color.startsWith('var(') ? 'rgb(var(--accent-rgb) / 0.16)' : `${color}24`
   return (
     <span
       aria-hidden="true"
       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]"
-      style={{ background: `${color}24`, color }}
+      style={{ background, color }}
     >
       {children}
     </span>
@@ -300,7 +302,49 @@ export default function SettingsPanel({
   const statusColor = status === 'online' ? 'var(--accent)' : status === 'error' ? '#FF453A' : '#FF9F0A'
   const statusLabel = status === 'online' ? 'Synced' : status === 'error' ? 'Sync error' : 'Connecting…'
 
-  const accent = normalizeAccentId(settings.accent)
+  const resolvedAccent = resolveAccent(settings.accent)
+  const [hexDraft, setHexDraft] = useState(resolvedAccent.hex)
+  const [hexError, setHexError] = useState('')
+
+  useEffect(() => {
+    setHexDraft(resolvedAccent.hex)
+    setHexError('')
+  }, [resolvedAccent.hex])
+
+  const applyCustomAccent = useCallback(
+    (candidate: string, showError = true) => {
+      const parsed = parseAccent(candidate)
+      if (!parsed || !parsed.startsWith('#')) {
+        if (showError) setHexError('Use a 6-digit hex code like #FF6B9D.')
+        return false
+      }
+      if (accentContrastOnDark(parsed) < MIN_ACCENT_CONTRAST) {
+        setHexDraft(parsed)
+        setHexError('Too dark on this background — pick a brighter shade.')
+        return false
+      }
+      setHexError('')
+      setHexDraft(parsed)
+      void onSave({ accent: parsed })
+      return true
+    },
+    [onSave],
+  )
+
+  const handleHexBlur = () => {
+    if (hexDraft.trim().toLowerCase() === resolvedAccent.hex.toLowerCase()) {
+      setHexDraft(resolvedAccent.hex)
+      setHexError('')
+      return
+    }
+    const parsed = parseAccent(hexDraft)
+    if (!parsed || !parsed.startsWith('#')) {
+      setHexDraft(resolvedAccent.hex)
+      setHexError('')
+      return
+    }
+    applyCustomAccent(parsed)
+  }
 
   const langOptions = useMemo(
     () => [
@@ -519,7 +563,7 @@ export default function SettingsPanel({
             {/* Header */}
             <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-3 pt-2 md:pt-5">
               <div className="min-w-0">
-                <p className="text-[12.5px] font-medium leading-none text-white/40">Your space</p>
+                <p className="text-[12.5px] font-medium leading-none text-white/40">Your space · v{version}</p>
                 <h1 className="mt-1.5 text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#F5F5F7] md:text-[34px]">
                   Settings
                 </h1>
@@ -601,15 +645,24 @@ export default function SettingsPanel({
 
               {/* Appearance */}
               <Group label="Appearance">
-                <Row
-                  icon={icons.palette}
-                  tone={TONE.accent}
-                  label="Accent colour"
-                  description="Selection, focus rings and live indicators"
-                >
-                  <div role="group" aria-label="Accent colour" className="flex items-center gap-0.5">
+                <div className="px-4 py-3.5">
+                  <div className="flex items-start gap-3">
+                    <RowIcon color={TONE.accent}>{icons.palette}</RowIcon>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-medium leading-snug text-[#F5F5F7]">Accent colour</p>
+                      <p className="mt-0.5 text-[12px] leading-snug text-white/45">
+                        Buttons, active tabs, highlights and focus rings
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Accent colour"
+                    className="mt-3 grid grid-cols-4 justify-items-center gap-1.5 sm:grid-cols-7"
+                  >
                     {ACCENT_OPTIONS.map((option) => {
-                      const selected = accent === option.id
+                      const selected = !resolvedAccent.custom && resolvedAccent.value === option.id
                       return (
                         <button
                           key={option.id}
@@ -617,6 +670,7 @@ export default function SettingsPanel({
                           onClick={() => onSave({ accent: option.id })}
                           aria-label={`${option.label} accent`}
                           aria-pressed={selected}
+                          title={option.label}
                           className="press flex h-11 w-11 items-center justify-center rounded-full"
                         >
                           <span
@@ -624,6 +678,7 @@ export default function SettingsPanel({
                             className="flex h-7 w-7 items-center justify-center rounded-full text-[#0b0b0b] transition-shadow duration-200"
                             style={{
                               background: option.color,
+                              color: option.ink,
                               boxShadow: selected
                                 ? `0 0 0 2px var(--surface-solid), 0 0 0 4px ${option.color}`
                                 : 'inset 0 0 0 1px rgba(255,255,255,0.12)',
@@ -634,8 +689,97 @@ export default function SettingsPanel({
                         </button>
                       )
                     })}
+
+                    <label
+                      title="Custom colour"
+                      className="accent-custom-swatch press relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-full"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="flex h-7 w-7 items-center justify-center rounded-full transition-shadow duration-200"
+                        style={{
+                          background: resolvedAccent.custom
+                            ? resolvedAccent.hex
+                            : 'conic-gradient(from 210deg, #ff5f6d, #ffc371, #47cf73, #3dc9ff, #7c6cff, #ff5fcf, #ff5f6d)',
+                          color: resolvedAccent.custom ? 'var(--accent-ink)' : '#0b0b0b',
+                          boxShadow: resolvedAccent.custom
+                            ? `0 0 0 2px var(--surface-solid), 0 0 0 4px ${resolvedAccent.hex}`
+                            : 'inset 0 0 0 1px rgba(255,255,255,0.18)',
+                        }}
+                      >
+                        {resolvedAccent.custom ? icons.check : <Icon icon={Palette} size="xs" />}
+                      </span>
+                      <input
+                        type="color"
+                        value={resolvedAccent.hex}
+                        onChange={(event) => {
+                          const parsed = parseAccent(event.target.value)
+                          if (parsed) applyCustomAccent(parsed)
+                        }}
+                        aria-label="Custom accent colour"
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      />
+                    </label>
                   </div>
-                </Row>
+
+                  {hexError && !resolvedAccent.custom && (
+                    <p role="alert" className="mt-2 text-[11.5px] leading-snug text-[#FF8A80]">
+                      {hexError}
+                    </p>
+                  )}
+
+                  {resolvedAccent.custom && (
+                    <div className="mt-3 rounded-[16px] border border-white/[0.08] bg-white/[0.04] p-2.5">
+                      <div className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="h-8 w-8 shrink-0 rounded-full border border-white/10"
+                          style={{ background: resolvedAccent.hex }}
+                        />
+                        <label htmlFor="custom-accent-hex" className="sr-only">
+                          Custom accent hex colour
+                        </label>
+                        <input
+                          id="custom-accent-hex"
+                          type="text"
+                          value={hexDraft}
+                          onChange={(event) => {
+                            setHexDraft(event.target.value)
+                            if (hexError) setHexError('')
+                          }}
+                          onBlur={handleHexBlur}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault()
+                              applyCustomAccent(hexDraft)
+                            }
+                          }}
+                          maxLength={7}
+                          autoCapitalize="characters"
+                          autoCorrect="off"
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="#FF6B9D"
+                          className="min-h-[40px] w-[116px] rounded-[12px] border border-white/[0.08] bg-white/[0.05] px-3 text-[15px] uppercase text-[#F5F5F7] outline-none placeholder:text-white/25 focus:border-white/20"
+                          style={{ fontFamily: mono }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => applyCustomAccent(hexDraft)}
+                          className="btn-glass press-sm min-h-[40px] px-3.5 text-[12.5px]"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                      <p
+                        role={hexError ? 'alert' : undefined}
+                        className={`mt-2 text-[11.5px] leading-snug ${hexError ? 'text-[#FF8A80]' : 'text-white/35'}`}
+                      >
+                        {hexError || 'Pick a colour or type a hex code. Bright shades stay readable on dark surfaces.'}
+                      </p>
+                    </div>
+                  )}
+                </div>
 
                 <Toggle
                   enabled={!!settings.amoled}

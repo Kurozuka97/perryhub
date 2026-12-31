@@ -99,6 +99,32 @@ test('sanitizeSettingsPatch migrates legacy accent ids to the Living Room palett
   assert.deepEqual(sanitizeSettingsPatch({ accent: 'violet' }), { accent: 'lilac' })
 })
 
+test('sanitizeSettingsPatch, backups and guest merges support custom accent colours', () => {
+  assert.deepEqual(sanitizeSettingsPatch({ accent: 'mint' }), { accent: 'mint' })
+  assert.deepEqual(sanitizeSettingsPatch({ accent: '#FF6B9D' }), { accent: '#ff6b9d' })
+  assert.deepEqual(sanitizeSettingsPatch({ accent: '#abc' }), { accent: '#aabbcc' })
+  // Unsafe or malformed accent values are still dropped.
+  assert.deepEqual(sanitizeSettingsPatch({ accent: '#12' }), {})
+  assert.deepEqual(sanitizeSettingsPatch({ accent: 'url(javascript:alert(1))' }), {})
+
+  const custom = baseSettings({ accent: '#ff6b9d' })
+  assert.equal(hasMeaningfulGuestData(custom), true)
+  const exported = exportSettingsText(custom, new Date(NOW))
+  const parsed = parseSettingsFile(exported)
+  assert.equal(parsed.ok, true)
+  if (parsed.ok) assert.equal(parsed.settings.accent, '#ff6b9d')
+
+  const merged = mergeGuestSettings(baseSettings({ accent: 'blue' }), custom, { preferGuestPrefs: true })
+  assert.equal(merged.accent, '#ff6b9d')
+  // Invalid guest accents never overwrite the account preference.
+  const kept = mergeGuestSettings(
+    baseSettings({ accent: 'lilac' }),
+    { accent: 'not-a-colour' as never },
+    { preferGuestPrefs: true },
+  )
+  assert.equal(kept.accent, 'lilac')
+})
+
 test('sanitizeSettingsPatch normalizes bookmarks, recents and favorites', () => {
   const patch = sanitizeSettingsPatch(
     {

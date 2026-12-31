@@ -372,8 +372,8 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       {/* Filter bar */}
       <div className="shrink-0 space-y-2.5 border-b border-white/[0.06] px-4 pb-3 pt-1 md:px-8">
         <div className="flex items-center gap-2.5">
-          <div className="glass flex h-11 flex-1 items-center gap-2.5 rounded-full border border-white/[0.08] px-4 transition-colors focus-within:border-accent/55">
-            <Icon icon={Search} size="sm" className="text-white/40" />
+          <div className="search-shell glass flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
+            <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
             <label htmlFor="iptv-search" className="sr-only">Search channels</label>
             <input
               id="iptv-search"

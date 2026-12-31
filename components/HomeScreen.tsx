@@ -176,7 +176,7 @@ function SectionHeader({
         <button
           type="button"
           onClick={action.onClick}
-          className="press-sm flex min-h-[44px] shrink-0 items-center gap-0.5 rounded-full px-2.5 text-[13px] font-medium text-white/55 transition-colors hover:text-white"
+          className="press-sm flex min-h-[44px] shrink-0 items-center gap-0.5 rounded-full px-2.5 text-[13px] font-medium text-accent/80 transition-colors hover:text-accent"
         >
           {action.label}
           <Icon icon={ChevronRight} size="sm" />
@@ -336,7 +336,8 @@ function UpNextCard({
         type="button"
         onClick={onSelect}
         aria-label={`Continue ${name}`}
-        className="press absolute bottom-3 right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-transform hover:scale-105"
+        className="press absolute bottom-3 right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-accent transition-transform hover:scale-105"
+        style={{ color: 'var(--accent-ink)', boxShadow: '0 8px 24px rgb(var(--accent-rgb) / 0.32)' }}
       >
         <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} />
       </button>
@@ -583,7 +584,10 @@ export default function HomeScreen({
             className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"
             style={{ background: 'rgb(var(--accent-rgb) / 0.16)' }}
           />
-          <div className="absolute right-36 top-4 h-44 w-44 rounded-full bg-[#B58CFF]/[0.08] blur-[90px]" />
+          <div
+            className="absolute right-36 top-4 h-44 w-44 rounded-full blur-[90px]"
+            style={{ background: 'rgb(var(--accent-rgb) / 0.08)' }}
+          />
         </div>
         <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3">
           <div className="min-w-0">
@@ -618,8 +622,8 @@ export default function HomeScreen({
       >
         <div className="mx-auto w-full max-w-6xl px-4 py-2.5 md:px-8">
           <form role="search" className="flex items-center gap-2.5" onSubmit={handleSearchSubmit}>
-            <div className="flex h-11 flex-1 items-center gap-2.5 rounded-full border border-white/[0.08] bg-white/[0.06] px-4 transition-colors focus-within:border-accent/60">
-              <Icon icon={Search} size="sm" className="text-white/40" />
+            <div className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
+              <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
               <label htmlFor="global-search" className="sr-only">Search everything</label>
               <input
                 ref={searchInputRef}
@@ -859,7 +863,8 @@ export default function HomeScreen({
                   type="button"
                   onClick={() => onSelect(featured.url, featuredName)}
                   aria-label={`Continue ${featuredName}`}
-                  className="press absolute bottom-5 right-5 z-30 flex min-h-[48px] items-center gap-2 rounded-full bg-white pl-4 pr-5 text-[13.5px] font-semibold text-black shadow-[0_10px_30px_rgba(0,0,0,0.5)] transition-transform hover:scale-[1.03] md:bottom-8 md:right-8"
+                  className="press absolute bottom-5 right-5 z-30 flex min-h-[48px] items-center gap-2 rounded-full bg-accent pl-4 pr-5 text-[13.5px] font-semibold transition-transform hover:scale-[1.03] md:bottom-8 md:right-8"
+                  style={{ color: 'var(--accent-ink)', boxShadow: '0 10px 30px rgb(var(--accent-rgb) / 0.32)' }}
                 >
                   <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} />
                   Continue
@@ -876,7 +881,10 @@ export default function HomeScreen({
                     className="absolute -right-10 -top-20 h-64 w-64 rounded-full blur-[80px]"
                     style={{ background: 'rgb(var(--accent-rgb) / 0.24)' }}
                   />
-                  <div className="absolute -bottom-24 left-[-30px] h-52 w-52 rounded-full bg-[#B58CFF]/20 blur-[80px]" />
+                  <div
+                    className="absolute -bottom-24 left-[-30px] h-52 w-52 rounded-full blur-[80px]"
+                    style={{ background: 'rgb(var(--accent-rgb) / 0.18)' }}
+                  />
                 </div>
                 <div className="relative">
                   <p className="flex items-center gap-2 text-[12.5px] font-semibold text-accent">

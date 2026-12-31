@@ -17,6 +17,10 @@ test('themeColorFor matches AMOLED and Living Room accent backgrounds', () => {
   assert.equal(themeColorFor({ accent: 'blue' }), THEME_COLORS.blue)
   assert.equal(themeColorFor({ accent: 'tangerine' }), THEME_COLORS.tangerine)
   assert.equal(themeColorFor({ accent: 'lilac' }), THEME_COLORS.lilac)
+  assert.equal(themeColorFor({ accent: 'mint' }), THEME_COLORS.blue)
+  assert.equal(themeColorFor({ accent: 'rose' }), THEME_COLORS.blue)
+  assert.equal(themeColorFor({ accent: 'aqua' }), THEME_COLORS.blue)
+  assert.equal(themeColorFor({ accent: '#ff6b9d' }), THEME_COLORS.blue)
   assert.equal(themeColorFor({ accent: 'unknown' }), THEME_COLORS.blue)
   // Legacy accent ids keep working and resolve to the new palette.
   assert.equal(themeColorFor({ accent: 'teal' }), THEME_COLORS.blue)

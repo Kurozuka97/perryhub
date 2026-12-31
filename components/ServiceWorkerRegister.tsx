@@ -97,7 +97,7 @@ export default function ServiceWorkerRegister() {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="press min-h-[38px] rounded-full bg-[#F5F5F7] px-4 text-[12.5px] font-semibold text-[#08080a] hover:bg-white"
+          className="press min-h-[38px] rounded-full bg-accent px-4 text-[12.5px] font-semibold text-accent-ink hover:brightness-105"
         >
           Reload
         </button>

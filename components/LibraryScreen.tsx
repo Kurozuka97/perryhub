@@ -145,11 +145,14 @@ function LibraryHeader({
           className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"
           style={{ background: 'rgb(var(--accent-rgb) / 0.16)' }}
         />
-        <div className="absolute right-36 top-4 h-44 w-44 rounded-full bg-[#B58CFF]/[0.08] blur-[90px]" />
+        <div
+          className="absolute right-36 top-4 h-44 w-44 rounded-full blur-[90px]"
+          style={{ background: 'rgb(var(--accent-rgb) / 0.08)' }}
+        />
       </div>
       <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13px] font-medium text-white/45">Library</p>
+          <p className="text-[13px] font-semibold text-accent">Library</p>
           <div className="mt-1 flex min-w-0 items-center gap-2.5">
             <span
               aria-hidden="true"
@@ -353,8 +356,8 @@ export default function LibraryScreen({
       <div className="glass sticky top-0 z-30 border-b border-white/[0.07]">
         <div className="mx-auto w-full max-w-6xl px-4 py-2.5 md:px-8">
           <div className="flex items-center gap-2">
-            <div className="glass flex h-11 flex-1 items-center gap-2.5 rounded-full border border-white/[0.08] px-4 transition-colors focus-within:border-accent/55">
-              <Icon icon={Search} size="sm" className="text-white/40" />
+            <div className="search-shell glass flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
+              <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
               <label htmlFor="library-search" className="sr-only">Search this section</label>
               <input
                 id="library-search"
@@ -393,7 +396,7 @@ export default function LibraryScreen({
                 aria-label="Grid view"
                 aria-pressed={view === 'grid'}
                 className={`press flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-                  view === 'grid' ? 'bg-white/[0.14] text-accent' : 'text-white/45 hover:text-white/80'
+                  view === 'grid' ? 'bg-accent/20 text-accent' : 'text-white/45 hover:text-white/80'
                 }`}
               >
                 <Icon icon={LayoutGrid} size="md" />
@@ -404,7 +407,7 @@ export default function LibraryScreen({
                 aria-label="List view"
                 aria-pressed={view === 'list'}
                 className={`press flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-                  view === 'list' ? 'bg-white/[0.14] text-accent' : 'text-white/45 hover:text-white/80'
+                  view === 'list' ? 'bg-accent/20 text-accent' : 'text-white/45 hover:text-white/80'
                 }`}
               >
                 <Icon icon={List} size="md" />

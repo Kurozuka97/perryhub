@@ -132,11 +132,11 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
         />
         <div
           className="aurora-blob absolute -bottom-48 -left-24 h-[24rem] w-[24rem] rounded-full blur-[110px]"
-          style={{ background: 'radial-gradient(circle, rgba(181,140,255,0.3) 0%, transparent 66%)', animationDelay: '-6s' }}
+          style={{ background: 'radial-gradient(circle, rgb(var(--accent-rgb) / 0.3) 0%, transparent 66%)', animationDelay: '-6s' }}
         />
         <div
           className="aurora-blob absolute -right-24 top-1/3 h-[22rem] w-[22rem] rounded-full blur-[110px]"
-          style={{ background: 'radial-gradient(circle, rgba(48,209,88,0.18) 0%, transparent 66%)', animationDelay: '-11s' }}
+          style={{ background: 'radial-gradient(circle, rgb(var(--accent-rgb) / 0.18) 0%, transparent 66%)', animationDelay: '-11s' }}
         />
         <div
           className="absolute inset-0"

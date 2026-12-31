@@ -53,21 +53,36 @@ export interface CustomSite {
   addedAt: string
 }
 
-export type AccentId = 'blue' | 'tangerine' | 'lilac'
+export type AccentId = 'blue' | 'tangerine' | 'lilac' | 'mint' | 'rose' | 'aqua'
 
-export const ACCENT_OPTIONS: { id: AccentId; label: string; color: string }[] = [
-  { id: 'blue', label: 'Perry Blue', color: '#5B8CFF' },
-  { id: 'tangerine', label: 'Tangerine', color: '#FF9F0A' },
-  { id: 'lilac', label: 'Lilac', color: '#B58CFF' },
+/** Preset id or a user-picked #RRGGBB colour. */
+export type AccentValue = AccentId | `#${string}`
+
+export const ACCENT_OPTIONS: { id: AccentId; label: string; color: string; ink: string }[] = [
+  { id: 'blue', label: 'Perry Blue', color: '#5B8CFF', ink: '#060812' },
+  { id: 'tangerine', label: 'Tangerine', color: '#FF9F0A', ink: '#140b00' },
+  { id: 'lilac', label: 'Lilac', color: '#B58CFF', ink: '#0b0614' },
+  { id: 'mint', label: 'Mint', color: '#30D158', ink: '#04130a' },
+  { id: 'rose', label: 'Rose', color: '#FF6B9D', ink: '#1a0610' },
+  { id: 'aqua', label: 'Aqua', color: '#3DD6E8', ink: '#031418' },
 ]
 
 export const DEFAULT_ACCENT: AccentId = 'blue'
 
-/** Maps current and legacy accent ids to a safe, current value. */
+/** Old accent ids accepted on read and mapped to the current palette. */
+export const LEGACY_ACCENT_IDS: Record<string, AccentId> = {
+  teal: 'blue',
+  orange: 'tangerine',
+  violet: 'lilac',
+}
+
+/** Maps current and legacy accent ids to a safe preset id. */
 export function normalizeAccentId(value?: string | null): AccentId {
-  if (value === 'tangerine' || value === 'orange') return 'tangerine'
-  if (value === 'lilac' || value === 'violet') return 'lilac'
-  return 'blue'
+  const raw = (value || '').trim()
+  if (raw && ACCENT_OPTIONS.some((option) => option.id === raw)) return raw as AccentId
+  return Object.prototype.hasOwnProperty.call(LEGACY_ACCENT_IDS, raw)
+    ? LEGACY_ACCENT_IDS[raw]
+    : DEFAULT_ACCENT
 }
 
 export interface UserSettings {
@@ -75,8 +90,8 @@ export interface UserSettings {
   prefLang: string
   bookmarks: BookmarkedSource[]
   recents: RecentSource[]
-  /** UI chrome accent (buttons, highlights). Per-section colors stay fixed. */
-  accent?: AccentId
+  /** UI accent: a preset id or a custom #RRGGBB colour. */
+  accent?: AccentValue
   /** True-black background for OLED screens. */
   amoled?: boolean
   /** Profile icon: `preset:<id>` or an uploaded `data:image/...` URL. */

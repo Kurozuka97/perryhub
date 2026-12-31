@@ -1,12 +1,18 @@
-# Perry Hub v3
+# Perry Hub v3.1
 
 [Open Perry Hub](https://perryhub.vercel.app)
 
 Perry Hub brings manga, anime, alternative sources, live IPTV and your saved websites into one library. Use it as a guest or sign in with a Perry Hub ID to sync settings across devices.
 
+## What's new in v3.1
+
+- **Accent everywhere + custom colour:** Perry Hub buttons, the brand mark, active dock capsules, play buttons, search highlights, toggles and focus rings now follow your accent. Choose from six presets (Perry Blue, Tangerine, Lilac, Mint, Rose, Aqua) or pick any custom hex colour from **Settings → Appearance**. Custom colours are checked for readability on the dark canvas, saved with your settings and included in backups.
+- **Calmer search focus:** tapping or focusing a search field no longer draws an accent border; it brightens softly and tints only the search glyph.
+- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.0`) and is bumped with each update.
+
 ## What's new in v3
 
-- **Living Room design:** Apple TV–inspired Home shelves, full-bleed source cards, frosted navigation, and a searchable Library opened straight from the dock. Pick Perry Blue, Tangerine or Lilac; AMOLED black is optional.
+- **Living Room design:** Apple TV–inspired Home shelves, full-bleed source cards, frosted navigation, and a searchable Library opened straight from the dock. Pick Perry Blue, Tangerine, Lilac, Mint, Rose or Aqua, or mix your own colour; AMOLED black is optional.
 - **Profile pictures:** Open **Settings → Change profile icon** to choose from 12 presets (including Default) or upload a photo. Perry Hub crops the image to a square and resizes it to 192 × 192 on your device. The icon appears in Settings and the navbar, syncs for signed-in users, and is included in settings backups.
 - **More source artwork:** Package icons and recovered manifest artwork take priority over favicons. Sites without a usable image get a letter tile; the provider that returned arrow-shaped placeholders was removed.
 - **Security and reliability:** Upgraded to Next.js 16, React 19 and Firebase 13, tightened proxy and Firestore access, capped upstream downloads, and added a production dependency audit to CI.

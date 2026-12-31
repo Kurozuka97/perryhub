@@ -9,7 +9,8 @@ import type {
   RecentSource,
   UserSettings,
 } from './types.ts'
-import { ACCENT_OPTIONS, normalizeAccentId } from './types.ts'
+import { DEFAULT_ACCENT } from './types.ts'
+import { normalizeAccent, parseAccent, resolveAccent } from './accent.ts'
 import { normalizeIconUrl } from './site-icon.ts'
 import { isDefaultAvatar, sanitizeAvatar } from './avatar.ts'
 import {
@@ -47,10 +48,6 @@ export type SettingsPatch = Partial<
 export type ParseSettingsResult =
   | { ok: true; settings: SettingsPatch; exportedAt?: string }
   | { ok: false; error: string }
-
-const ACCENT_IDS = new Set<string>(ACCENT_OPTIONS.map((option) => option.id))
-// Old ids are accepted on read and migrate to the Living Room palette.
-const LEGACY_ACCENT_IDS = new Set(['teal', 'orange', 'violet'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -227,8 +224,9 @@ export function sanitizeSettingsPatch(input: unknown, now = new Date().toISOStri
   if (typeof input.showNSFW === 'boolean') patch.showNSFW = input.showNSFW
   if (typeof input.amoled === 'boolean') patch.amoled = input.amoled
   if (typeof input.preferExternal === 'boolean') patch.preferExternal = input.preferExternal
-  if (typeof input.accent === 'string' && (ACCENT_IDS.has(input.accent) || LEGACY_ACCENT_IDS.has(input.accent))) {
-    patch.accent = normalizeAccentId(input.accent)
+  if (typeof input.accent === 'string') {
+    const accent = parseAccent(input.accent)
+    if (accent) patch.accent = accent
   }
   if (typeof input.avatar === 'string') {
     const avatar = sanitizeAvatar(input.avatar)
@@ -317,7 +315,7 @@ export function hasMeaningfulGuestData(settings: UserSettings): boolean {
     settings.amoled === true ||
     settings.preferExternal === true ||
     !isDefaultAvatar(settings.avatar) ||
-    normalizeAccentId(settings.accent) !== 'blue' ||
+    resolveAccent(settings.accent).value !== DEFAULT_ACCENT ||
     (!!settings.prefLang && settings.prefLang !== 'all')
   )
 }
@@ -410,9 +408,8 @@ export function mergeGuestSettings(
     if (typeof guest.showNSFW === 'boolean') next.showNSFW = guest.showNSFW
     if (typeof guest.amoled === 'boolean') next.amoled = guest.amoled
     if (typeof guest.preferExternal === 'boolean') next.preferExternal = guest.preferExternal
-    if (guest.accent && (ACCENT_IDS.has(guest.accent) || LEGACY_ACCENT_IDS.has(guest.accent))) {
-      next.accent = normalizeAccentId(guest.accent)
-    }
+    const guestAccent = parseAccent(guest.accent)
+    if (guestAccent) next.accent = guestAccent
     if (guest.prefLang) next.prefLang = guest.prefLang
     if (guest.avatar !== undefined) {
       const guestAvatar = sanitizeAvatar(guest.avatar)
@@ -420,7 +417,7 @@ export function mergeGuestSettings(
     }
   }
 
-  next.accent = normalizeAccentId(next.accent)
+  next.accent = normalizeAccent(next.accent)
   const avatar = sanitizeAvatar(next.avatar)
   if (avatar) next.avatar = avatar
   else delete next.avatar

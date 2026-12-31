@@ -180,8 +180,11 @@ export default function Navbar({
                         aria-hidden="true"
                         layoutId="living-room-nav-pill"
                         transition={pillTransition}
-                        className="absolute inset-0 rounded-full border border-accent/30 bg-white/[0.10]"
-                        style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12), 0 0 20px rgb(var(--accent-rgb) / 0.14)' }}
+                        className="absolute inset-0 rounded-full border border-accent/40"
+                        style={{
+                          background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.10))',
+                          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 20px rgb(var(--accent-rgb) / 0.18)',
+                        }}
                       />
                     )}
                     <span className={`relative ${active ? 'text-accent' : 'text-white/45'}`}>

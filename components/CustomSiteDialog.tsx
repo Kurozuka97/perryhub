@@ -262,7 +262,7 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
                         aria-pressed={active}
                         className={`press-sm min-h-[38px] rounded-full px-3.5 text-[12.5px] font-medium transition-colors ${
                           active
-                            ? 'bg-white text-[#08080a]'
+                            ? 'bg-accent text-accent-ink'
                             : 'text-white/55 hover:text-white'
                         }`}
                       >

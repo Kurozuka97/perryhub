@@ -11,7 +11,8 @@ import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailS
 import CustomSiteDialog from '@/components/CustomSiteDialog'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
-import { CustomSite, Destination, LibraryTab, LIBRARY_TABS, Source, normalizeAccentId } from '@/lib/types'
+import { CustomSite, Destination, LibraryTab, LIBRARY_TABS, Source } from '@/lib/types'
+import { applyAccent } from '@/lib/accent'
 import { DEAD_CODES, DIRECT_FALLBACK_CODES } from '@/lib/proxy-codes'
 import { getValidSourceUrl } from '@/lib/source-utils'
 import { customSiteToSource, findCustomSiteByUrl } from '@/lib/custom-sites'
@@ -60,7 +61,7 @@ export default function Home() {
   // sheet, pickers, IPTV player) inherit the accent and AMOLED background.
   useEffect(() => {
     const root = document.documentElement
-    root.dataset.accent = normalizeAccentId(settings.accent)
+    applyAccent(root, settings.accent)
     if (settings.amoled) root.dataset.amoled = 'true'
     else delete root.dataset.amoled
 

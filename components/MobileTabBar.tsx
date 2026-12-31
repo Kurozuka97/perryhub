@@ -185,9 +185,10 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
                       aria-hidden="true"
                       layoutId="mobile-dock-active-pill"
                       transition={pillTransition}
-                      className="absolute inset-0 rounded-[20px] border border-accent/30 bg-white/[0.09]"
+                      className="absolute inset-0 rounded-[20px] border border-accent/35"
                       style={{
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12), 0 0 22px rgb(var(--accent-rgb) / 0.16)',
+                        background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.10))',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 22px rgb(var(--accent-rgb) / 0.18)',
                       }}
                     />
                   )}

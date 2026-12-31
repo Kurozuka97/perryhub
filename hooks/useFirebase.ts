@@ -14,7 +14,8 @@ import {
 } from 'firebase/auth'
 import { doc, setDoc, onSnapshot, getDoc } from 'firebase/firestore'
 import { auth, db, APP_ID } from '@/lib/firebase'
-import { UserSettings, BookmarkedSource, RecentSource, Source, normalizeAccentId } from '@/lib/types'
+import { UserSettings, BookmarkedSource, RecentSource, Source } from '@/lib/types'
+import { normalizeAccent } from '@/lib/accent'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
 import { sanitizeAvatar } from '@/lib/avatar'
 import { safeStorage } from '@/lib/storage'
@@ -36,9 +37,9 @@ const DEFAULT_SETTINGS: UserSettings = {
   customSites: [],
 }
 
-/** Keeps older stored profiles on a current accent id and drops bad avatar values. */
+/** Keeps stored profiles on a valid accent and drops bad avatar values. */
 function normalizeSettings(settings: UserSettings): UserSettings {
-  const next: UserSettings = { ...settings, accent: normalizeAccentId(settings.accent) }
+  const next: UserSettings = { ...settings, accent: normalizeAccent(settings.accent) }
   const avatar = sanitizeAvatar(next.avatar)
   if (avatar) next.avatar = avatar
   else delete next.avatar
