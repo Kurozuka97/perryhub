@@ -10,7 +10,7 @@ Perry Hub brings manga, anime, alternative sources, live IPTV and your saved web
 - **Calmer search focus:** tapping or focusing a search field draws a neutral (colourless) border instead of an accent border; it brightens softly and tints only the search glyph.
 - **Mobile search fixes:** on iPhone, the text caret no longer drifts above the search bar when the keyboard opens, and clearing a Library search restores the full list immediately instead of flashing an empty state.
 - **Mobile embedded viewer:** the address bar sits at the bottom on phones with close, reload and open-in-tab controls. Closing the viewer returns to the previous Perry Hub section.
-- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.4`) and is bumped with each update.
+- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.5`) and is bumped with each update.
 
 ## What's new in v3
 
@@ -157,7 +157,7 @@ Client-side, `lib/net.ts` reuses the same address validation for "Open in Tab" a
 Proxied pages run in a sandboxed opaque origin, which some sites treat as broken. `lib/server/proxy-runtime.ts` (injected as the first script in `<head>`) patches them up in-frame:
 
 - **Storage shims** — `localStorage`/`sessionStorage`/cookies fall back to in-memory implementations when the opaque origin blocks them (storage resets on hard navigation; IndexedDB is not shimmed).
-- **Navigation containment** — user clicks, GET form submissions, and `pushState` are rewritten back through the proxy so the frame never lands on the real origin (which would render blank behind `X-Frame-Options`). `_blank` links and `POST` forms intentionally escape (POST isn't proxied).
+- **Navigation containment** — same-frame link clicks, GET form submissions, and `pushState` are rewritten through the proxy. POST forms aren't proxied. Embedded sites can't open new tabs or popups; use Perry Hub's **Open in Tab** button to open the source yourself.
 - **Refusal detection** — a scanner looks for explicit "open in external browser" interstitials and, after a failed WebSocket handshake (WebSockets can't be proxied serverless), connection-failure copy; either posts a message to the parent shell.
 - **Direct-first fallback** — proxy pre-check failures for TLS/connection/fetch errors load the raw URL in the frame directly; a hung direct frame gets the overlay after 8s. The pre-check itself has an 8s client timeout so a slow probe never stalls opening a source.
 

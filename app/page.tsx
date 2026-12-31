@@ -456,11 +456,12 @@ export default function Home() {
                 // Proxied frames get an opaque origin (no allow-same-origin) so
                 // third-party scripts can never touch app storage or APIs.
                 // Direct frames keep same-origin so the target site's own
-                // storage keeps working.
+                // storage keeps working. Only Perry Hub's own controls can
+                // open a source in a new tab; neither frame can open popups.
                 sandbox={
                   isDirect
-                    ? 'allow-scripts allow-same-origin allow-forms allow-popups'
-                    : 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
+                    ? 'allow-scripts allow-same-origin allow-forms'
+                    : 'allow-scripts allow-forms'
                 }
                 referrerPolicy="no-referrer-when-downgrade"
                 allowFullScreen
