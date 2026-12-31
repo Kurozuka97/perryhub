@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { Maximize2, X } from 'lucide-react'
 import { Channel } from '@/lib/types'
 import { useHlsVideo } from '@/hooks/useHlsVideo'
+import CaptionControl from './CaptionControl'
 import Icon from './Icon'
 
 interface Props {
@@ -96,6 +97,7 @@ export default function MiniPlayer({ channel, onExpand, onClose }: Props) {
           </p>
         </div>
 
+        {status !== 'error' && <CaptionControl key={channel.url} videoRef={videoRef} />}
         <button
           type="button"
           onClick={onExpand}

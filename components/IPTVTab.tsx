@@ -1,9 +1,11 @@
 'use client'
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import dynamic from 'next/dynamic'
-import { ChevronDown, ChevronUp, Search, Star, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, Search, Star, X } from 'lucide-react'
 import { Channel } from '@/lib/types'
+import { GUIDE_SOURCE, type Programme } from '@/lib/iptv-guide'
 import { useIPTV } from '@/hooks/useIPTV'
+import { useIPTVGuide } from '@/hooks/useIPTVGuide'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { scheduleSearchCaretResync } from '@/lib/search-caret'
 import Icon from './Icon'
@@ -107,6 +109,9 @@ function ChannelRow({
   favorite,
   onToggleFavorite,
   reorder,
+  programme,
+  nextProgramme,
+  now,
 }: {
   channel: Channel
   onPlay: (ch: Channel) => void
@@ -117,6 +122,9 @@ function ChannelRow({
   onToggleFavorite?: (url: string) => void
   /** Present only in the favorites view: index in the saved list + move handler. */
   reorder?: { index: number; total: number; onMove: (from: number, dir: -1 | 1) => void }
+  programme?: Programme
+  nextProgramme?: Programme
+  now: number
 }) {
   const ref = useRef<HTMLButtonElement>(null)
 
@@ -150,6 +158,8 @@ function ChannelRow({
         : 'Not checked yet'
 
   const sub = [channel.group, channel.country, channel.language].filter(Boolean).join(' · ') || channel.source || 'IPTV'
+  const percent = programme ? ((now - programme.start) / (programme.end - programme.start)) * 100 : 0
+  const minutesLeft = programme ? Math.ceil((programme.end - now) / 60_000) : 0
 
   return (
     <div
@@ -206,6 +216,21 @@ function ChannelRow({
           <span className="mt-0.5 block truncate text-[10.5px] text-white/40" style={{ fontFamily: mono }}>
             {sub}
           </span>
+          {programme ? (
+            <span className="mt-1.5 block">
+              <span className="flex items-baseline gap-2 text-[12px]">
+                <span className="sr-only">On now:</span>
+                <span className="min-w-0 flex-1 truncate text-white/85">{programme.title}</span>
+                <span className="shrink-0 text-[10px] text-white/55">{minutesLeft} min left</span>
+              </span>
+              <span aria-hidden="true" className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10">
+                <span className="block h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+              </span>
+              {nextProgramme && <span className="mt-1 block truncate text-[11px] text-white/55">Next: {nextProgramme.title}</span>}
+            </span>
+          ) : channel.source === GUIDE_SOURCE ? (
+            <span className="mt-1 block truncate text-[11px] text-white/55">No programme info</span>
+          ) : null}
           <span className="sr-only" aria-live="polite">{dotLabel}</span>
         </span>
       </button>
@@ -259,11 +284,13 @@ function ChannelRow({
 
 export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFavorites }: Props) {
   const { channels, loading, error, refresh } = useIPTV()
+  const { scheduleFor, now } = useIPTVGuide()
   const { streamStatus, checkStream } = useStreamCheck()
   const [search, setSearch] = useState('')
   const [group, setGroup] = useState('all')
   const [country, setCountry] = useState('all')
   const [favOnly, setFavOnly] = useState(false)
+  const [guideOnly, setGuideOnly] = useState(false)
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [limit, setLimit] = useState(200)
@@ -313,6 +340,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       : channels
     return base.filter((c) => {
       if (favOnly && !favSet.has(c.url)) return false
+      if (guideOnly && !scheduleFor(c).current) return false
       if (group !== 'all' && c.group !== group) return false
       if (country !== 'all' && c.country !== country) return false
       if (query) {
@@ -322,12 +350,12 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       }
       return true
     })
-  }, [channels, favorites, channelByUrl, favOnly, favSet, group, country, query])
+  }, [channels, favorites, channelByUrl, favOnly, guideOnly, scheduleFor, favSet, group, country, query])
 
   // Reset pagination when the result set changes (never inside useMemo).
   useEffect(() => {
     setLimit(200)
-  }, [search, group, country, favOnly, channels])
+  }, [search, group, country, favOnly, guideOnly, channels])
 
   // Drop stale filters if the playlist changed underneath them.
   useEffect(() => {
@@ -338,13 +366,14 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
   }, [countries, country])
 
   const visible = filtered.slice(0, limit)
-  const hasActiveFilters = favOnly || group !== 'all' || country !== 'all' || query.length > 0
+  const hasActiveFilters = favOnly || guideOnly || group !== 'all' || country !== 'all' || query.length > 0
 
   const resetFilters = () => {
     setSearch('')
     setGroup('all')
     setCountry('all')
     setFavOnly(false)
+    setGuideOnly(false)
   }
 
   const handlePlay = useCallback((ch: Channel) => {
@@ -418,6 +447,10 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
               <Chip active={favOnly} onClick={() => setFavOnly((v) => !v)}>
                 <Icon icon={Star} size="xs" fill={favOnly ? 'currentColor' : 'none'} strokeWidth={2} />
                 Favorites {favorites.length > 0 ? favorites.length : ''}
+              </Chip>
+              <Chip active={guideOnly} onClick={() => setGuideOnly((v) => !v)}>
+                <Icon icon={Clock} size="xs" />
+                What’s on now
               </Chip>
               <Chip active={!favOnly && group === 'all'} onClick={() => { setFavOnly(false); setGroup('all') }}>
                 All
@@ -495,12 +528,14 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
               <Icon icon={Star} size="lg" fill={favOnly ? 'none' : 'currentColor'} />
             </div>
             <p className="mt-4 text-[15px] font-semibold text-[#F5F5F7]">
-              {favOnly && favorites.length === 0 ? 'No favorites yet' : 'No channels match'}
+              {favOnly && favorites.length === 0 ? 'No favorites yet' : guideOnly ? 'No matching programme listings' : 'No channels match'}
             </p>
             <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-white/45">
               {favOnly && favorites.length === 0
                 ? 'Tap the star on any channel to keep it one tap away.'
-                : 'Try clearing the filters or searching for something else.'}
+                : guideOnly
+                  ? 'Programme listings currently cover supported Pluto TV channels. Try clearing your filters or turning off What’s on now.'
+                  : 'Try clearing the filters or searching for something else.'}
             </p>
             {hasActiveFilters && !(favOnly && favorites.length === 0) && (
               <button
@@ -515,27 +550,33 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
         ) : (
           <>
             <div className="flex flex-col gap-2">
-              {visible.map((channel, i) => (
-                <ChannelRow
-                  key={channel.url}
-                  index={i}
-                  channel={channel}
-                  onPlay={handlePlay}
-                  streamStatus={streamStatus[channel.url]}
-                  onVisible={checkStream}
-                  favorite={favSet.has(channel.url)}
-                  onToggleFavorite={onToggleFavorite}
-                  reorder={
-                    favOnly && onReorderFavorites && favorites.length > 1 && favIndex.has(channel.url)
-                      ? {
-                          index: favIndex.get(channel.url)!,
-                          total: favorites.length,
-                          onMove: moveFavorite,
-                        }
-                      : undefined
-                  }
-                />
-              ))}
+              {visible.map((channel, i) => {
+                const { current, next } = scheduleFor(channel)
+                return (
+                  <ChannelRow
+                    key={channel.url}
+                    index={i}
+                    channel={channel}
+                    onPlay={handlePlay}
+                    streamStatus={streamStatus[channel.url]}
+                    onVisible={checkStream}
+                    favorite={favSet.has(channel.url)}
+                    onToggleFavorite={onToggleFavorite}
+                    programme={current}
+                    nextProgramme={next}
+                    now={now}
+                    reorder={
+                      favOnly && onReorderFavorites && favorites.length > 1 && favIndex.has(channel.url)
+                        ? {
+                            index: favIndex.get(channel.url)!,
+                            total: favorites.length,
+                            onMove: moveFavorite,
+                          }
+                        : undefined
+                    }
+                  />
+                )
+              })}
             </div>
 
             {favOnly && favorites.length > 1 && onReorderFavorites && (

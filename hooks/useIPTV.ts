@@ -5,7 +5,7 @@ import { UNIQUE_IPTV_SOURCES } from '@/lib/iptv-sources'
 import { parseM3U } from '@/lib/m3u'
 import { readCache, writeCache } from '@/lib/idb-cache'
 
-const CACHE_KEY = 'iptv_channels_cache_v1'
+const CACHE_KEY = 'iptv_channels_cache_v2'
 const CACHE_TTL = 1000 * 60 * 60 // 1 hour
 
 function dedupe(channels: Channel[]): Channel[] {

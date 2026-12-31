@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { CircleAlert, X } from 'lucide-react'
 import { useDialog } from '@/hooks/useDialog'
 import { useHlsVideo } from '@/hooks/useHlsVideo'
+import CaptionControl from './CaptionControl'
 import Icon from './Icon'
 
 interface Props {
@@ -18,7 +19,7 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(false)
-  const status = useHlsVideo(url, videoRef)
+  const status = useHlsVideo(mounted ? url : null, videoRef)
 
   // Portaled to document.body so the fixed overlay is never affected by a
   // transformed/animating ancestor inside the app shell.
@@ -87,14 +88,17 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
             {name}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="press glass flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.1] px-4 text-[13px] font-medium text-white/80 hover:text-white"
-        >
-          <Icon icon={X} size="sm" />
-          Back
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {status !== 'error' && <CaptionControl key={url} videoRef={videoRef} />}
+          <button
+            type="button"
+            onClick={onClose}
+            className="press glass flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.1] px-4 text-[13px] font-medium text-white/80 hover:text-white"
+          >
+            <Icon icon={X} size="sm" />
+            Back
+          </button>
+        </div>
       </div>
 
       {/* Error State */}

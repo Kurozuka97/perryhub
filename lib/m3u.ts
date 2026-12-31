@@ -17,7 +17,7 @@ export function parseM3U(text: string, sourceLabel?: string): Channel[] {
     const line = lines[i].trim()
     if (!line.startsWith('#EXTINF')) continue
 
-    const name = line.match(/,(.+)$/)?.[1]?.trim() || 'Unknown'
+    const name = line.match(/^(?:[^",]|"[^"]*")*,(.*)$/)?.[1]?.trim() || 'Unknown'
     const logo = line.match(/tvg-logo="([^"]+)"/)?.[1]
     const group = line.match(/group-title="([^"]+)"/)?.[1]
     const country = line.match(/tvg-country="([^"]+)"/)?.[1]
@@ -36,7 +36,8 @@ export function parseM3U(text: string, sourceLabel?: string): Channel[] {
     }
 
     if (url && /^https?:\/\//i.test(url)) {
-      channels.push({ name, url, logo, group, country, language, source: sourceLabel })
+      const guideId = line.match(/(?:^|\s)tvg-id="([^"]+)"/)?.[1]?.trim()
+      channels.push({ name, url, logo, group, country, language, source: sourceLabel, ...(guideId ? { guideId } : {}) })
     }
   }
 

@@ -155,6 +155,7 @@ export const REPO_URLS: Record<Tab, string[]> = {
 export interface Channel {
   name: string
   url: string
+  guideId?: string
   logo?: string
   group?: string
   country?: string

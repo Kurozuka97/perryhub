@@ -79,6 +79,7 @@ export function useHlsVideo(
       startNative()
     } else if (Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true })
+      hls.subtitleDisplay = false
       hlsRef.current = hls
       let networkRetries = 0
       let mediaRetries = 0

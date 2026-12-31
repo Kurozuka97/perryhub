@@ -1,3 +1,5 @@
+import { GUIDE_SOURCE } from './iptv-guide.ts'
+
 export interface IPTVSource {
   id: string
   label: string
@@ -17,8 +19,8 @@ export const IPTV_SOURCES: IPTVSource[] = [
   },
   {
     id: 'pluto-tv',
-    label: 'Pluto TV',
-    url: 'https://i.mjh.nz/PlutoTV/all.m3u8',
+    label: GUIDE_SOURCE,
+    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_us.m3u',
   },
   {
     id: 'samsung-tv-plus',

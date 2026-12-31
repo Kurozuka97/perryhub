@@ -35,3 +35,10 @@ test('parseM3U does not pair an EXTINF line with a following EXTINF line', () =>
   assert.equal(channels.length, 1)
   assert.equal(channels[0].name, 'Has URL')
 })
+
+test('parseM3U retains guide IDs and commas in quoted metadata and channel names', () => {
+  const playlist = '#EXTINF:-1 tvg-id=" channel.1 " tvg-name="Channel, HD",Channel, Live\nhttps://example.com/live.m3u8'
+  const [channel] = parseM3U(playlist)
+  assert.equal(channel.guideId, 'channel.1')
+  assert.equal(channel.name, 'Channel, Live')
+})
