@@ -13,7 +13,6 @@ import { DEFAULT_ACCENT } from './types.ts'
 import { normalizeAccent, parseAccent, resolveAccent } from './accent.ts'
 import { normalizeIconUrl } from './site-icon.ts'
 import { isDefaultAvatar, sanitizeAvatar } from './avatar.ts'
-import { normalizeEmbedExternalHosts } from './embed-session.ts'
 import {
   MAX_CUSTOM_SITES,
   MAX_CUSTOM_SITE_NAME,
@@ -42,7 +41,6 @@ export type SettingsPatch = Partial<
     | 'avatar'
     | 'iptvFavorites'
     | 'preferExternal'
-    | 'embedExternalHosts'
     | 'customSites'
   >
 >
@@ -247,8 +245,6 @@ export function sanitizeSettingsPatch(input: unknown, now = new Date().toISOStri
   if (favorites) patch.iptvFavorites = favorites
   const customSites = sanitizeCustomSites(input.customSites, now)
   if (customSites) patch.customSites = customSites
-  const embedExternalHosts = normalizeEmbedExternalHosts(input.embedExternalHosts)
-  if (embedExternalHosts) patch.embedExternalHosts = embedExternalHosts
 
   return patch
 }
@@ -318,7 +314,6 @@ export function hasMeaningfulGuestData(settings: UserSettings): boolean {
     settings.showNSFW === true ||
     settings.amoled === true ||
     settings.preferExternal === true ||
-    (settings.embedExternalHosts?.length || 0) > 0 ||
     !isDefaultAvatar(settings.avatar) ||
     resolveAccent(settings.accent).value !== DEFAULT_ACCENT ||
     (!!settings.prefLang && settings.prefLang !== 'all')
@@ -372,11 +367,6 @@ function mergeFavorites(existing: string[], guest: string[]): string[] {
   return out
 }
 
-function mergeExternalHosts(existing: string[], guest: string[]): string[] {
-  const out = normalizeEmbedExternalHosts([...existing, ...guest]) || []
-  return out
-}
-
 function mergeCustomSites(existing: CustomSite[], guest: CustomSite[]): CustomSite[] {
   const seen = new Set(existing.map((site) => site.url))
   const usedIds = new Set(existing.map((site) => site.id))
@@ -411,10 +401,6 @@ export function mergeGuestSettings(
     bookmarks: mergeBookmarks(existing.bookmarks || [], guest.bookmarks || []),
     recents: mergeRecents(existing.recents || [], guest.recents || []),
     iptvFavorites: mergeFavorites(existing.iptvFavorites || [], guest.iptvFavorites || []),
-    embedExternalHosts: mergeExternalHosts(
-      existing.embedExternalHosts || [],
-      guest.embedExternalHosts || [],
-    ),
     customSites: mergeCustomSites(existing.customSites || [], guest.customSites || []),
   }
 

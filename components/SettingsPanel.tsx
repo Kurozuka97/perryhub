@@ -843,24 +843,6 @@ export default function SettingsPanel({
                   label="Open in new tab by default"
                   description="Makes “Open in New Tab” the primary action on every source"
                 />
-                {(settings.embedExternalHosts?.length || 0) > 0 && (
-                  <Row
-                    icon={icons.sites}
-                    tone={TONE.yellow}
-                    label="Sites always opened in a new tab"
-                    description={`${settings.embedExternalHosts!.length} ${
-                      settings.embedExternalHosts!.length === 1 ? 'site is' : 'sites are'
-                    } set to skip the embedded view`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSave({ embedExternalHosts: [] })}
-                      className="btn-glass press-sm min-h-[36px] px-3 text-[12px]"
-                    >
-                      Reset
-                    </button>
-                  </Row>
-                )}
               </Group>
 
               {/* Network */}

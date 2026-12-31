@@ -19,7 +19,6 @@ import { normalizeAccent } from '@/lib/accent'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
 import { sanitizeAvatar } from '@/lib/avatar'
 import { safeStorage } from '@/lib/storage'
-import { normalizeEmbedExternalHosts } from '@/lib/embed-session'
 import {
   hasMeaningfulGuestData,
   mergeGuestSettings,
@@ -35,7 +34,6 @@ const DEFAULT_SETTINGS: UserSettings = {
   amoled: false,
   iptvFavorites: [],
   preferExternal: false,
-  embedExternalHosts: [],
   customSites: [],
 }
 
@@ -45,7 +43,6 @@ function normalizeSettings(settings: UserSettings): UserSettings {
   const avatar = sanitizeAvatar(next.avatar)
   if (avatar) next.avatar = avatar
   else delete next.avatar
-  next.embedExternalHosts = normalizeEmbedExternalHosts(next.embedExternalHosts) || []
   return next
 }
 

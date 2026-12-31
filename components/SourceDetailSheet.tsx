@@ -4,7 +4,6 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { CustomSite, Source, Tab, TAB_META } from '@/lib/types'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
-import { hostOfUrl, isHostMarkedExternal } from '@/lib/embed-session'
 import {
   checkSourceHealth,
   recheckSourceHealth,
@@ -15,7 +14,6 @@ import { Bookmark, ExternalLink, Pencil, Play, Trash2, X, type LucideIcon } from
 import { useDialog } from '@/hooks/useDialog'
 import Icon from './Icon'
 import CoverField from './CoverField'
-import Toggle from './Toggle'
 
 export type DetailOrigin = Tab | 'bookmarks' | 'recents' | 'mysites'
 
@@ -23,10 +21,6 @@ interface Props {
   source: Source | null
   origin?: DetailOrigin
   preferExternal?: boolean
-  /** Hosts the user chose to always open in a new tab. */
-  externalHosts?: string[]
-  /** Saves/removes a per-site "always open in a new tab" preference. */
-  onSetExternalHost?: (host: string, external: boolean) => void
   onClose: () => void
   onOpenEmbedded: (url: string, name: string) => void
   onBookmark: (source: Source) => void
@@ -129,8 +123,6 @@ function SheetContent({
   source,
   origin,
   preferExternal,
-  externalHosts,
-  onSetExternalHost,
   onClose,
   onOpenEmbedded,
   onBookmark,
@@ -248,9 +240,7 @@ function SheetContent({
           ? 'Stream it inside Perry Hub, or open the original site in a new tab if it refuses to be embedded.'
           : 'Open it embedded right here, or switch to a new tab if the site blocks embedding.')
 
-  const host = hasUrl ? hostOfUrl(url) : ''
-  const siteExternal = isHostMarkedExternal(externalHosts, url)
-  const primaryExternal = !!preferExternal || siteExternal
+  const primaryExternal = preferExternal
 
   return (
     <>
@@ -360,18 +350,6 @@ function SheetContent({
 
           {/* Description */}
           <p className="mt-4 text-[13.5px] leading-relaxed text-white/55">{description}</p>
-
-          {/* Per-site embedding preference */}
-          {hasUrl && host && onSetExternalHost && (
-            <div className="glass-row mt-4 overflow-hidden rounded-[18px]">
-              <Toggle
-                enabled={siteExternal}
-                onToggle={() => onSetExternalHost(host, !siteExternal)}
-                label="Always open in new tab"
-                description={`Skip the embedded view for ${domain} on this profile`}
-              />
-            </div>
-          )}
 
           {/* Progress note — only for entries on the Up Next shelf */}
           {origin === 'recents' && onSaveRecentNote && hasUrl && (

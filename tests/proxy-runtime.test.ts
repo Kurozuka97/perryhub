@@ -38,7 +38,7 @@ test('proxy runtime scans for refusals and reports them to the parent frame', ()
   const script = buildProxyRuntimeScript(target)
 
   assert.match(script, /open in \(an\? \|the \|our \|your \)\?/)
-  assert.match(script, /postMessage\(\{source:"perry-proxy",type:type,url:currentUrl\.toString\(\)\}/)
+  assert.match(script, /postMessage\(\{source:"perry-proxy",type:type\}/)
   assert.match(script, /__PERRY_REPORTED__/)
   assert.match(script, /"embed-refused"/)
   assert.match(script, /"connection-failed"/)
@@ -55,21 +55,6 @@ test('proxy runtime stays idempotent and keeps url rewrites', () => {
   assert.match(script, /XMLHttpRequest\.prototype\.open/)
   assert.match(script, /history\.pushState=/)
   assert.match(script, /HTMLAnchorElement\.prototype\.click=/)
-})
-
-test('proxy runtime reports navigation, title and accepts toolbar history commands', () => {
-  const script = buildProxyRuntimeScript(target)
-
-  assert.match(script, /type:"navigated",url:currentUrl\.toString\(\)/)
-  assert.match(script, /traverse:!!traverse/)
-  assert.match(script, /function perryPostTitle\(\)/)
-  assert.match(script, /type:"title",title:t/)
-  assert.match(script, /addEventListener\("message"/)
-  assert.match(script, /d\.source!=="perry-parent"/)
-  assert.match(script, /d\.type==="back"\)history\.back\(\)/)
-  assert.match(script, /d\.type==="forward"\)history\.forward\(\)/)
-  // popstate traversals are flagged so the parent keeps its own stack intact.
-  assert.match(script, /perryPostNav\(false,"",true\)/)
 })
 
 test('proxy runtime escapes interpolated values against script breakout', () => {
