@@ -408,7 +408,6 @@ export default function Home() {
     <MotionConfig reducedMotion="user">
       <div className="app-shell h-dvh flex flex-col overflow-hidden">
         <Navbar
-          onOpenVault={openVault}
           onOpenVaultTab={handleOpenVaultTab}
           frameActive={!!frameUrl}
           onHome={handleHome}
@@ -509,8 +508,8 @@ export default function Home() {
                 onSignIn={logout}
                 onClearRecents={handleClearRecents}
               />
-              {/* Bottom navigation — hidden while a source is embedded */}
-              <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} onOpenVault={openVault} />
+              {/* Swipeable bottom dock — hidden while a source is embedded */}
+              <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} />
             </>
           )}
         </main>

@@ -9,7 +9,6 @@ import TabGlyph from './TabGlyph'
 import UserAvatar from './UserAvatar'
 
 interface Props {
-  onOpenVault: () => void
   onOpenVaultTab: (tab: VaultTab) => void
   frameActive: boolean
   onHome: () => void
@@ -26,7 +25,7 @@ interface Props {
   activeVaultTab?: VaultTab | null
 }
 
-type NavKey = 'home' | VaultTab | 'vault'
+type NavKey = 'home' | VaultTab
 
 const CAPSULE_ITEMS: { key: NavKey; label: string }[] = [
   { key: 'home', label: 'Home' },
@@ -34,21 +33,22 @@ const CAPSULE_ITEMS: { key: NavKey; label: string }[] = [
   { key: 'anime', label: 'Anime' },
   { key: 'alternative', label: 'Alt' },
   { key: 'iptv', label: 'IPTV' },
-  { key: 'vault', label: 'Vault' },
+  { key: 'mysites', label: 'My Sites' },
 ]
 
 const mono = 'var(--font-mono), monospace'
+const capsuleEdgeMask = 'linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%)'
 
-function activeKeyFor(activeVaultTab?: VaultTab | null): NavKey {
+function activeKeyFor(activeVaultTab?: VaultTab | null): NavKey | null {
   if (!activeVaultTab) return 'home'
-  if (activeVaultTab === 'manga' || activeVaultTab === 'anime' || activeVaultTab === 'alternative' || activeVaultTab === 'iptv') {
+  if (activeVaultTab === 'manga' || activeVaultTab === 'anime' || activeVaultTab === 'alternative' || activeVaultTab === 'iptv' || activeVaultTab === 'mysites') {
     return activeVaultTab
   }
-  return 'vault'
+  return null
 }
 
 export default function Navbar({
-  onOpenVault, onOpenVaultTab, frameActive, onHome, sourceName, sourceStatus,
+  onOpenVaultTab, frameActive, onHome, sourceName, sourceStatus,
   frameUrl, rawUrl, authMode, perryId, avatar, onOpenSettings, activeVaultTab,
 }: Props) {
   const reduceMotion = useReducedMotion()
@@ -82,10 +82,6 @@ export default function Navbar({
   const handleCapsule = (key: NavKey) => {
     if (key === 'home') {
       onHome()
-      return
-    }
-    if (key === 'vault') {
-      onOpenVault()
       return
     }
     onOpenVaultTab(key)
@@ -168,42 +164,51 @@ export default function Navbar({
           </button>
         )}
 
-        {/* Desktop floating glass tab capsule */}
+        {/* Desktop floating glass dock — scrolls with snap when space is tight */}
         {!frameActive && (
-          <div className="glass absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rounded-full border border-white/[0.08] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.45)] md:flex">
-            {CAPSULE_ITEMS.map(({ key, label }) => {
-              const active = activeKey === key
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleCapsule(key)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`press-sm relative flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium outline-offset-2 transition-colors ${
-                    active ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/90'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      aria-hidden="true"
-                      layoutId="living-room-nav-pill"
-                      transition={pillTransition}
-                      className="absolute inset-0 rounded-full border border-white/[0.12] bg-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-                    />
-                  )}
-                  <span className={`relative ${active ? 'text-accent' : 'text-white/45'}`}>
-                    {key === 'home' ? (
-                      <Icon icon={House} size="sm" fill={active ? 'currentColor' : 'none'} />
-                    ) : key === 'vault' ? (
-                      <TabGlyph tab="mysites" size={14} filled={active} />
-                    ) : (
-                      <TabGlyph tab={key} size={14} filled={active} />
+          <div className="glass absolute left-1/2 top-1/2 hidden w-[min(35rem,calc(100vw-20rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border border-white/[0.09] shadow-[0_18px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)] md:block">
+            <div
+              className="no-scrollbar flex snap-x snap-mandatory scroll-px-2 items-center gap-0.5 overflow-x-auto overscroll-x-contain p-2"
+              style={{
+                WebkitOverflowScrolling: 'touch',
+                scrollbarWidth: 'none',
+                maskImage: capsuleEdgeMask,
+                WebkitMaskImage: capsuleEdgeMask,
+              }}
+            >
+              {CAPSULE_ITEMS.map(({ key, label }) => {
+                const active = activeKey === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => handleCapsule(key)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`press-sm relative flex min-h-[40px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[13px] font-medium outline-offset-2 transition-colors lg:px-3.5 ${
+                      active ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/90'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        aria-hidden="true"
+                        layoutId="living-room-nav-pill"
+                        transition={pillTransition}
+                        className="absolute inset-0 rounded-full border border-accent/30 bg-white/[0.10]"
+                        style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12), 0 0 20px rgb(var(--accent-rgb) / 0.14)' }}
+                      />
                     )}
-                  </span>
-                  <span className="relative">{label}</span>
-                </button>
-              )
-            })}
+                    <span className={`relative ${active ? 'text-accent' : 'text-white/45'}`}>
+                      {key === 'home' ? (
+                        <Icon icon={House} size="sm" fill={active ? 'currentColor' : 'none'} />
+                      ) : (
+                        <TabGlyph tab={key} size={14} filled={active} />
+                      )}
+                    </span>
+                    <span className="relative">{label}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
 
