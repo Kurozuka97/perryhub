@@ -14,7 +14,7 @@ function isNotAllowed(error: unknown): boolean {
 }
 
 /**
- * Shared playback engine for the IPTV players and movie preview.
+ * Shared HLS playback engine for the full-screen and mini IPTV players.
  *
  * Native HLS is always preferred (Safari/iOS support it natively and keep
  * AirPlay, Picture-in-Picture and background audio), with hls.js only as a
@@ -23,7 +23,6 @@ function isNotAllowed(error: unknown): boolean {
 export function useHlsVideo(
   url: string | null,
   videoRef: RefObject<HTMLVideoElement | null>,
-  format: 'hls' | 'mp4' = 'hls',
 ): VideoStatus {
   const [status, setStatus] = useState<VideoStatus>('loading')
   const hlsRef = useRef<Hls | null>(null)
@@ -76,7 +75,7 @@ export function useHlsVideo(
       else video.addEventListener('loadedmetadata', tryPlay, { once: true })
     }
 
-    if (format === 'mp4' || supportsNativeHls) {
+    if (supportsNativeHls) {
       startNative()
     } else if (Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true })
@@ -123,7 +122,7 @@ export function useHlsVideo(
         // ignore teardown errors
       }
     }
-  }, [url, videoRef, format, cleanupHls])
+  }, [url, videoRef, cleanupHls])
 
   return status
 }

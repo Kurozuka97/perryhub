@@ -9,7 +9,6 @@ Perry Hub is a mobile-first web app for discovering manga and anime sources, wat
 - Search and filter source catalogues, bookmark favorites, and revisit recently opened sources.
 - Browse compatible sites in a built-in viewer with a mobile address bar, reload, and **Open in Tab**. Embedded sites cannot open pop-ups.
 - Watch live IPTV with **What’s on now** listings for supported Pluto TV channels and a **CC** selector on streams with caption or subtitle tracks.
-- Find on-demand movies in **Alt → Movies**, with official provider links and a JustWatch shortcut.
 - Organize custom sites, import or export settings, and install Perry Hub from your browser as a progressive web app.
 
 Some sites don’t support embedding or require a separate sign-in. Use **Open in Tab** to visit those sites directly.
@@ -26,7 +25,6 @@ npm run dev
 Open [localhost:3000](http://localhost:3000). Before submitting changes, run `npm run verify` for type checking, linting, and tests, then `npm run build` for a production build.
 
 - Source catalogues are configured in [`lib/types.ts`](lib/types.ts); IPTV playlists are configured in [`lib/iptv-sources.ts`](lib/iptv-sources.ts).
-- To enable **Watch preview** in Movies, set `NEXT_PUBLIC_MOVIE_PREVIEW_URL` before building to an authorized HTTPS `.mp4` or `.m3u8` URL. This URL is public in the browser; HLS hosts must allow cross-origin playback.
 - For an independent deployment, configure your Firebase project in [`lib/firebase.ts`](lib/firebase.ts), enable Email/Password and Anonymous sign-in, and deploy [`firestore.rules`](firestore.rules) separately from the web app.
 
 ## Credits

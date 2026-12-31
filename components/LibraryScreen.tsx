@@ -9,11 +9,10 @@ import {
   LibraryTab,
   TAB_META,
 } from '@/lib/types'
-import { Bookmark, ChevronLeft, Film, Grid2x2Plus, LayoutGrid, List, Plus, RefreshCw, Search, X, type LucideIcon } from 'lucide-react'
+import { Bookmark, Grid2x2Plus, LayoutGrid, List, Plus, RefreshCw, Search, X, type LucideIcon } from 'lucide-react'
 import SourceCard from './SourceCard'
 import PullIndicator from './PullIndicator'
 import Icon from './Icon'
-import MoviesSection from './MoviesSection'
 import { GridCardSkeleton, ListRowSkeleton } from './Skeleton'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { getValidSourceUrl } from '@/lib/source-utils'
@@ -199,7 +198,6 @@ export default function LibraryScreen({
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [healthEpoch, setHealthEpoch] = useState(0)
   const [retesting, setRetesting] = useState(false)
-  const [showMovies, setShowMovies] = useState(false)
   const retestTimer = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -356,34 +354,9 @@ export default function LibraryScreen({
     )
   }
 
-  if (tab === 'alternative' && showMovies) {
-    return (
-      <div className="app-shell flex h-full min-h-0 flex-1 flex-col">
-        <LibraryHeader
-          title="Movies"
-          color={activeColor}
-          action={
-            <button type="button" onClick={() => setShowMovies(false)} className="btn-glass press-sm min-h-[44px] shrink-0 px-3 text-[13px]">
-              <Icon icon={ChevronLeft} size="sm" />
-              Alt sources
-            </button>
-          }
-        />
-        <MoviesSection />
-      </div>
-    )
-  }
-
-  const headerAction = tab === 'alternative' ? (
-    <button type="button" onClick={() => setShowMovies(true)} className="btn-glass press-sm min-h-[44px] shrink-0 px-3 text-[13px] text-accent">
-      <Icon icon={Film} size="sm" />
-      Movies
-    </button>
-  ) : addSiteAction
-
   return (
     <div className="app-shell flex h-full min-h-0 flex-1 flex-col">
-      <LibraryHeader title={sectionTitle} color={activeColor} count={headerCount} action={headerAction} />
+      <LibraryHeader title={sectionTitle} color={activeColor} count={headerCount} action={addSiteAction} />
 
       {/* Search + layout toggle stay outside the scroller. iOS WebKit draws
           the caret outside an input that lives inside a sticky/scrolling
