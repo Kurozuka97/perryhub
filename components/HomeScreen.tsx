@@ -557,27 +557,7 @@ export default function HomeScreen({
   const featuredWhen = featured && mounted ? timeAgo(featured.visitedAt) : ''
 
   return (
-    <div
-      ref={scrollRef}
-      onScroll={handleScroll}
-      {...pull.handlers}
-      className="app-shell h-full min-h-0 flex-1 overflow-y-auto overscroll-contain"
-    >
-      <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
-
-      {/* Offline banner */}
-      {!online && (
-        <div className="mx-auto w-full max-w-6xl px-4 pt-3 md:px-8">
-          <div
-            role="status"
-            className="flex items-center gap-2.5 rounded-2xl border border-[#FF9F0A]/25 bg-[#FF9F0A]/10 px-3.5 py-2.5 text-[12.5px] text-[#FFC978]"
-          >
-            <Icon icon={WifiOff} size="sm" />
-            <span>You&apos;re offline — showing cached sources, bookmarks and recents.</span>
-          </div>
-        </div>
-      )}
-
+    <div className="app-shell flex h-full min-h-0 flex-1 flex-col">
       {/* Greeting header */}
       <header className="relative overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -615,9 +595,11 @@ export default function HomeScreen({
         </div>
       </header>
 
-      {/* Sticky search bar */}
+      {/* Search bar stays outside the scroller: iOS WebKit draws the caret
+          outside an input inside a sticky/scrolling ancestor when the
+          keyboard opens, so only the content below scrolls. */}
       <div
-        className={`search-dock sticky top-0 z-30 border-b border-white/[0.07] transition-shadow duration-300 ${
+        className={`search-dock z-30 shrink-0 border-b border-white/[0.07] transition-shadow duration-300 ${
           scrolled ? 'shadow-[0_16px_36px_rgba(0,0,0,0.45)]' : ''
         }`}
       >
@@ -657,7 +639,28 @@ export default function HomeScreen({
         </div>
       </div>
 
-      <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        {...pull.handlers}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
+
+        {/* Offline banner */}
+        {!online && (
+          <div className="mx-auto w-full max-w-6xl px-4 pt-3 md:px-8">
+            <div
+              role="status"
+              className="flex items-center gap-2.5 rounded-2xl border border-[#FF9F0A]/25 bg-[#FF9F0A]/10 px-3.5 py-2.5 text-[12.5px] text-[#FFC978]"
+            >
+              <Icon icon={WifiOff} size="sm" />
+              <span>You&apos;re offline — showing cached sources, bookmarks and recents.</span>
+            </div>
+          </div>
+        )}
+
+        <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
         {searching ? (
           /* ── Global search results ─────────────────────────────────────── */
           <div className="pt-4">
@@ -1072,6 +1075,7 @@ export default function HomeScreen({
             </footer>
           </>
         )}
+        </div>
       </div>
     </div>
   )

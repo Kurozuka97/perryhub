@@ -355,17 +355,14 @@ export default function LibraryScreen({
   }
 
   return (
-    <div
-      ref={scrollRef}
-      {...pull.handlers}
-      className="app-shell h-full min-h-0 flex-1 overflow-y-auto overscroll-contain"
-    >
-      <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
-
+    <div className="app-shell flex h-full min-h-0 flex-1 flex-col">
       <LibraryHeader title={sectionTitle} color={activeColor} count={headerCount} action={addSiteAction} />
 
-      {/* Sticky search + layout toggle */}
-      <div className="search-dock sticky top-0 z-30 border-b border-white/[0.07]">
+      {/* Search + layout toggle stay outside the scroller. iOS WebKit draws
+          the caret outside an input that lives inside a sticky/scrolling
+          ancestor while the keyboard opens, so the scroller only wraps the
+          results below. */}
+      <div className="search-dock z-30 shrink-0 border-b border-white/[0.07]">
         <div className="mx-auto w-full max-w-6xl px-4 py-2.5 md:px-8">
           <div className="flex items-center gap-2">
             <div className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
@@ -430,7 +427,14 @@ export default function LibraryScreen({
         </div>
       </div>
 
-      <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
+      <div
+        ref={scrollRef}
+        {...pull.handlers}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
+
+        <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
         {/* Filter capsules — sort + language */}
         {!isSearching && (
           <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 pb-2.5 pt-3 md:mx-0 md:px-0">
@@ -572,6 +576,7 @@ export default function LibraryScreen({
             {perryId ? perryId : authMode === 'guest' ? 'Guest' : uid ? `${uid.substring(0, 8)}…` : '—'}
           </span>
         </footer>
+        </div>
       </div>
     </div>
   )

@@ -7,9 +7,9 @@ Perry Hub brings manga, anime, alternative sources, live IPTV and your saved web
 ## What's new in v3.1
 
 - **Accent everywhere + custom colour:** Perry Hub buttons, the brand mark, active dock capsules, play buttons, search highlights, toggles and focus rings now follow your accent. Choose from six presets (Perry Blue, Tangerine, Lilac, Mint, Rose, Aqua) or pick any custom hex colour from **Settings → Appearance**. Custom colours are checked for readability on the dark canvas, saved with your settings and included in backups.
-- **Calmer search focus:** tapping or focusing a search field no longer draws an accent border; it brightens softly and tints only the search glyph.
+- **Calmer search focus:** tapping or focusing a search field draws a neutral (colourless) border instead of an accent border; it brightens softly and tints only the search glyph.
 - **Mobile search fixes:** on iPhone, the text caret no longer drifts above the search bar when the keyboard opens, and clearing a Library search restores the full list immediately instead of flashing an empty state.
-- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.1`) and is bumped with each update.
+- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.2`) and is bumped with each update.
 
 ## What's new in v3
 
@@ -26,7 +26,7 @@ Perry Hub is built mobile-first for iPhone (iOS Safari and installed home-screen
 
 - **Safe areas & dynamic viewport** — `viewport-fit=cover`, `100dvh` shell height, and `env(safe-area-inset-*)` padding on the navbar, slide-to-select dock, sheets, player, and auth screen.
 - **No input zoom** — form fields are forced to 16px on phones so iOS Safari never zooms the page on focus; inputs carry proper `autocomplete` / `enterKeyHint` attributes.
-- **Stable search caret** — search docks and search fields are kept free of `backdrop-filter` / `.glass` layers, and focused search inputs resync their scroll container, so iOS WebKit draws the caret inside the field instead of floating it above the bar.
+- **Stable search caret** — Home and Library keep the section header and search bar outside the scroll container (no `position: sticky` ancestor around the input), and search docks/shells avoid `backdrop-filter` / `.glass` layers, so iOS WebKit draws the caret inside the field instead of floating it above the bar.
 - **Touch targets** — interactive controls are at least 44×44pt; `touch-action: manipulation` removes tap delay; hover styles only apply on devices that actually hover (`hoverOnlyWhenSupported`).
 - **Self-hosted fonts** — Inter Tight and DM Mono are bundled via `next/font`.
 - **Resilient storage** — all `localStorage` / `sessionStorage` access goes through `lib/storage.ts` with an in-memory fallback, so Safari's "Block All Cookies", Private Relay edge cases, or Lockdown Mode can't crash the app or trap it on the splash screen.

@@ -99,18 +99,19 @@ body {
   backdrop-filter: blur(28px) saturate(160%);
 }
 
-/* Sticky search dock. Keep this surface free of backdrop-filter and blur:
-   on iOS WebKit a composited/filtered sticky ancestor misplaces the native
-   text caret (it floats above the field) once the keyboard opens. A
-   near-solid fill reads the same on the dark canvas and stays stable. */
+/* Pinned search dock outside the scroll container. Keep this surface free
+   of backdrop-filter and blur: on iOS WebKit a composited/filtered ancestor
+   misplaces the native text caret (it floats above the field) once the
+   keyboard opens. A near-solid fill reads the same on the dark canvas. */
 .search-dock {
   background: var(--search-dock-solid);
 }
 
-/* Search fields stay calm while focused: no accent border or inner outline,
-   just a slightly brighter surface and an accent-tinted search glyph.
-   The field itself never uses backdrop-filter or a translucent placeholder
-   colour — both trigger iOS WebKit caret/placeholder layer bugs. */
+/* Search fields stay calm while focused: a neutral (colourless) border, no
+   accent border or inner outline, a slightly brighter surface and an
+   accent-tinted search glyph. The field itself never uses backdrop-filter or
+   a translucent placeholder colour — both trigger iOS WebKit caret/placeholder
+   layer bugs. */
 .search-shell {
   /* Allow the pill to shrink below an input's intrinsic 20-char width so the
      layout toggle / channel count beside it never clip on 320px phones. */
@@ -123,6 +124,7 @@ body {
 }
 .search-shell:focus-within {
   background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.32);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
 }
 .search-shell input {

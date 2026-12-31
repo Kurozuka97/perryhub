@@ -49,6 +49,21 @@ test('sticky search dock and search shells avoid backdrop blur', () => {
   assert.match(shell, /backdrop-filter:\s*none/)
   assert.match(shell, /min-width:\s*0/)
   assert.doesNotMatch(shell, /blur\(/)
+
+  const focus = rule('.search-shell:focus-within')
+  assert.match(focus, /border-color:\s*rgba\(255,\s*255,\s*255,/)
+  assert.doesNotMatch(focus, /accent/)
+})
+
+test('Home and Library search bars are pinned outside the scroller, never sticky inside it', () => {
+  for (const file of ['../components/HomeScreen.tsx', '../components/LibraryScreen.tsx'] as const) {
+    const source = readText(file)
+    assert.doesNotMatch(
+      source,
+      /search-dock[^"`\n]*sticky/,
+      `${file}: search dock should not be position: sticky inside the scroller`,
+    )
+  }
 })
 
 test('Library search clears immediately instead of waiting for the debounce', () => {
