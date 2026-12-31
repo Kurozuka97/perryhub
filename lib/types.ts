@@ -100,6 +100,8 @@ export interface UserSettings {
   iptvFavorites?: string[]
   /** Prefer opening sources in a new browser tab instead of embedded. */
   preferExternal?: boolean
+  /** Hosts the user chose to always open in a new tab instead of embedding. */
+  embedExternalHosts?: string[]
   /** User-added websites shown under “My Sites” (synced with the account). */
   customSites?: CustomSite[]
   updatedAt?: string

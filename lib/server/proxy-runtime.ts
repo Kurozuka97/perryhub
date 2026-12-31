@@ -46,6 +46,9 @@ export function buildProxyRuntimeScript(target: URL): string {
 
   return `<script ${PROXY_RUNTIME_ATTRIBUTE}="1">(function(){if(window.__PERRY_PROXY_RUNTIME__)return;window.__PERRY_PROXY_RUNTIME__=true;
 const proxyOrigin=window.location.origin;const proxyPrefix=proxyOrigin+${proxyPath};let currentUrl=new URL(${targetUrl});
+function perryPostNav(replace,title,traverse){try{window.parent.postMessage({source:"perry-proxy",type:"navigated",url:currentUrl.toString(),replace:!!replace,traverse:!!traverse,title:typeof title==="string"?title:""},"*");}catch(err){}}
+function perryPostTitle(){try{const t=document.title||"";if(t&&t!==window.__PERRY_LAST_TITLE__){window.__PERRY_LAST_TITLE__=t;window.parent.postMessage({source:"perry-proxy",type:"title",title:t},"*");}}catch(err){}}
+window.__PERRY_PAGE_READY__=false;
 
 /* --- 1. storage shims (opaque origin) --- */
 function perryStorage(){const m=new Map();return{get length(){return m.size},key(i){const k=Array.from(m.keys());return i>=0&&i<k.length?k[i]:null},getItem(k){k=String(k);return m.has(k)?m.get(k):null},setItem(k,v){m.set(String(k),String(v))},removeItem(k){m.delete(String(k))},clear(){m.clear()}}}
@@ -60,8 +63,9 @@ function toProxyUrl(input,base){const absolute=toAbsolute(input,base);const norm
 function rewriteHistoryUrl(url){if(url==null||url==='')return url;const absolute=toAbsolute(url,currentUrl);const normalized=normalizeForProxy(absolute);if(!normalized||!/^https?:$/.test(normalized.protocol))return url;currentUrl=normalized;return proxyPrefix+encodeURIComponent(normalized.toString());}
 if(window.fetch){const originalFetch=window.fetch.bind(window);window.fetch=function(input,init){try{if(input instanceof Request){return originalFetch(new Request(toProxyUrl(input.url,currentUrl),init),init);}if(typeof input==='string'||input instanceof URL){return originalFetch(toProxyUrl(String(input),currentUrl),init);}}catch{}return originalFetch(input,init);};}
 const originalOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){const args=Array.prototype.slice.call(arguments);try{args[1]=toProxyUrl(String(url),currentUrl);}catch{}return originalOpen.apply(this,args);};
-const originalPushState=history.pushState.bind(history);history.pushState=function(state,unused,url){return originalPushState(state,unused,rewriteHistoryUrl(url));};
-const originalReplaceState=history.replaceState.bind(history);history.replaceState=function(state,unused,url){return originalReplaceState(state,unused,rewriteHistoryUrl(url));};
+const originalPushState=history.pushState.bind(history);history.pushState=function(state,unused,url){const r=originalPushState(state,unused,rewriteHistoryUrl(url));perryPostNav(false,"");return r;};
+const originalReplaceState=history.replaceState.bind(history);history.replaceState=function(state,unused,url){const r=originalReplaceState(state,unused,rewriteHistoryUrl(url));perryPostNav(true,"");return r;};
+window.addEventListener("popstate",function(){try{const raw=new URLSearchParams(location.search).get("url");if(raw){const next=new URL(raw);if(/^https?:$/.test(next.protocol))currentUrl=next;}}catch(err){}perryPostNav(false,"",true);});
 const originalAnchorClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){try{if(this.protocol==='http:'||this.protocol==='https:'){this.href=toProxyUrl(this.href,currentUrl);}}catch{}return originalAnchorClick.call(this);};
 
 /* --- 3. user navigation containment (capture phase) --- */
@@ -101,7 +105,7 @@ if(window.WebSocket){const Native=window.WebSocket;function Wrapped(url,protocol
 /* --- 5. refusal scanner -> parent overlay --- */
 const REFUSAL=${refusalPatterns}.map(function(p){return new RegExp(p,"i");});
 const WSFAIL=${wsPatterns}.map(function(p){return new RegExp(p,"i");});
-function perryReport(type){try{window.parent.postMessage({source:"perry-proxy",type:type},"*");}catch(err){}}
+function perryReport(type){try{window.parent.postMessage({source:"perry-proxy",type:type,url:currentUrl.toString()},"*");}catch(err){}}
 function perryScan(){
 if(window.__PERRY_REPORTED__)return;
 let text="";try{text=(document.body&&document.body.innerText)||"";}catch(err){return;}
@@ -110,12 +114,17 @@ for(let i=0;i<REFUSAL.length;i++){if(REFUSAL[i].test(sample)){window.__PERRY_REP
 if(window.__PERRY_WS_FAILED__){for(let i=0;i<WSFAIL.length;i++){if(WSFAIL[i].test(sample)){window.__PERRY_REPORTED__=true;perryReport("connection-failed");return;}}}
 }
 function perryStartScan(){
+if(!window.__PERRY_PAGE_READY__){window.__PERRY_PAGE_READY__=true;perryPostNav(false,document.title);}
+perryPostTitle();
 perryScan();
 let deb=null;let mo=null;
-try{mo=new MutationObserver(function(){clearTimeout(deb);deb=setTimeout(perryScan,800);});if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true,characterData:true});}catch(err){}
+try{mo=new MutationObserver(function(){clearTimeout(deb);deb=setTimeout(function(){perryScan();perryPostTitle();},800);});if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true,characterData:true});}catch(err){}
 setTimeout(function(){try{if(mo)mo.disconnect();}catch(err){}clearTimeout(deb);},15000);
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",perryStartScan);else perryStartScan();
-setTimeout(perryScan,2500);setTimeout(perryScan,7000);
+setTimeout(function(){perryScan();perryPostTitle();},2500);setTimeout(function(){perryScan();perryPostTitle();},7000);
+
+/* --- 6. parent toolbar controls (back / forward) --- */
+window.addEventListener("message",function(e){try{if(e.source!==window.parent)return;}catch(err){return;}const d=e.data;if(!d||typeof d!=="object"||d.source!=="perry-parent")return;try{if(d.type==="back")history.back();else if(d.type==="forward")history.forward();}catch(err){}});
 })();</script>`
 }

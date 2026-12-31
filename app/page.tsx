@@ -7,6 +7,8 @@ import HomeScreen from '@/components/HomeScreen'
 import MobileTabBar from '@/components/MobileTabBar'
 import AuthScreen from '@/components/AuthScreen'
 import BrandMark from '@/components/BrandMark'
+import EmbedToolbar from '@/components/EmbedToolbar'
+import SourceIcon from '@/components/SourceIcon'
 import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailSheet'
 import CustomSiteDialog from '@/components/CustomSiteDialog'
 import { useFirebase } from '@/hooks/useFirebase'
@@ -18,6 +20,20 @@ import { getValidSourceUrl } from '@/lib/source-utils'
 import { customSiteToSource, findCustomSiteByUrl } from '@/lib/custom-sites'
 import { isPublicHttpUrl } from '@/lib/net'
 import { themeColorFor } from '@/lib/pwa'
+import {
+  buildEmbedDeepLink,
+  buildProxyFrameUrl,
+  embedMemory,
+  getLastEmbedUrl,
+  hostOfUrl,
+  isHostMarkedExternal,
+  normalizeEmbedExternalHosts,
+  normalizeHost,
+  parseEmbedDeepLink,
+  rememberEmbedUrl,
+  removeEmbedParamsFromHref,
+  sanitizeEmbedName,
+} from '@/lib/embed-session'
 
 // Heavy, lazily-mounted screens and overlays are split out of the initial bundle.
 const LibraryScreen = dynamic(() => import('@/components/LibraryScreen'))
@@ -29,6 +45,54 @@ const EMBED_UNSUPPORTED_CODE = 'UPSTREAM_EMBED_UNSUPPORTED'
 const PRECHECK_TIMEOUT_MS = 8_000
 
 type SourceStatus = 'idle' | 'loading' | 'live' | 'error'
+
+interface OpenEmbedOptions {
+  /** How to record the embedded page in the browser history. */
+  history?: 'push' | 'replace' | 'none'
+  /** Ignore the site's "always open in a new tab" preference. */
+  forceEmbed?: boolean
+  /** Drop cached decisions/failures and probe again. */
+  forceRetry?: boolean
+  /** Resume the last proxied page for the host when available. */
+  resume?: boolean
+  /** Skip updating the recent list (retries / history traversal). */
+  skipRecent?: boolean
+}
+
+function embedLocationLabel(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl)
+    const path = url.pathname === '/' ? '' : url.pathname
+    return `${url.host}${path}${url.search}`
+  } catch {
+    return rawUrl
+  }
+}
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // fall through to the legacy copy path
+  }
+  try {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(area)
+    return ok
+  } catch {
+    return false
+  }
+}
 
 export default function Home() {
   const {
@@ -54,8 +118,21 @@ export default function Home() {
   const [sourceName, setSourceName] = useState('')
   const [sourceStatus, setSourceStatus] = useState<SourceStatus>('idle')
   const [embedIssue, setEmbedIssue] = useState('')
+  const [embedErrorCode, setEmbedErrorCode] = useState('')
+  const [frameSource, setFrameSource] = useState<Source | null>(null)
+  const [frameTitle, setFrameTitle] = useState('')
+  const [embedNav, setEmbedNav] = useState<{ stack: string[]; index: number }>({ stack: [], index: 0 })
+  const [reloadKey, setReloadKey] = useState(0)
+  const [shared, setShared] = useState(false)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const proxyCheckControllerRef = useRef<AbortController | null>(null)
+  const openTokenRef = useRef(0)
+  const embedActiveRef = useRef(false)
+  const pendingEmbedRef = useRef<{ url: string; name: string } | null>(null)
+  const openEmbedRef = useRef<
+    (url: string, name: string, options?: OpenEmbedOptions) => Promise<void>
+  >(async () => {})
+  const shareTimerRef = useRef<number | null>(null)
 
   // Theme: CSS variables are read from <html> so portaled surfaces (detail
   // sheet, pickers, IPTV player) inherit the accent and AMOLED background.
@@ -101,21 +178,67 @@ export default function Home() {
     setActiveTab(tab)
   }, [authMode])
 
-  const handleSelect = useCallback(
-    async (url: string, name: string) => {
+  /** Keeps the address bar / deep link in sync with the embedded page. */
+  const replaceEmbedEntry = useCallback((url: string, name: string) => {
+    try {
+      const state = window.history.state as {
+        perryEmbed?: { url?: string; name?: string; pushed?: boolean }
+      } | null
+      if (!state?.perryEmbed) return
+      const href = buildEmbedDeepLink(window.location.href, url, name)
+      window.history.replaceState(
+        { ...state, perryEmbed: { ...state.perryEmbed, url, name } },
+        '',
+        href,
+      )
+    } catch {
+      // history unavailable — the embedded view still works
+    }
+  }, [])
+
+  // Deep links (`/?embed=<url>&name=<name>`) — wait for auth so a shortcut
+  // opened from a script or the PWA reload keeps working through sign-in.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const parsed = parseEmbedDeepLink(window.location.search)
+    if (parsed && isPublicHttpUrl(parsed.url)) pendingEmbedRef.current = parsed
+  }, [])
+
+  useEffect(() => {
+    if (!pendingEmbedRef.current) return
+    if (authMode !== 'guest' && authMode !== 'user') return
+    const pending = pendingEmbedRef.current
+    pendingEmbedRef.current = null
+    const name = pending.name || hostOfUrl(pending.url)
+    try {
+      window.history.replaceState(
+        { perryEmbed: { url: pending.url, name, pushed: false } },
+        '',
+        window.location.href,
+      )
+    } catch {
+      // history unavailable — keep going in-place
+    }
+    void openEmbedRef.current(pending.url, name, {
+      history: 'none',
+      forceEmbed: true,
+      resume: false,
+    })
+  }, [authMode])
+
+  const openEmbed = useCallback(
+    async (url: string, name: string, options: OpenEmbedOptions = {}) => {
       if (!isPublicHttpUrl(url)) return
+      const {
+        history: historyMode = 'push',
+        forceEmbed = false,
+        forceRetry = false,
+        resume = true,
+        skipRecent = false,
+      } = options
 
-      // Cancel any ongoing proxy check
-      proxyCheckControllerRef.current?.abort()
-
-      // Reset — keep iframe hidden on about:blank while we decide proxy vs direct
-      setRawUrl(url)
-      setFrameUrl(url)
-      setIframeSrc('about:blank')
-      setIsDirect(false)
-      setSourceName(name)
-      setSourceStatus('loading')
-      setEmbedIssue('')
+      const host = hostOfUrl(url)
+      const displayName = sanitizeEmbedName(name) || host || url
 
       // Add to recents (fire-and-forget). Custom sites count as sources too,
       // so their icon (emoji / iconUrl / nsfw flag) carries over into recents.
@@ -131,84 +254,170 @@ export default function Home() {
         const candidate = getValidSourceUrl(s)
         return candidate === url || candidate === normalizedUrl
       })
-      addRecent({
-        url,
-        name,
-        lang: matched?.lang || '',
-        nsfw: matched?.nsfw || 0,
-        ...(matched?.pkg ? { pkg: matched.pkg } : {}),
-        ...(matched?.iconUrl ? { iconUrl: matched.iconUrl } : {}),
-        ...(matched?.emoji ? { emoji: matched.emoji } : {}),
-      }).catch(() => {})
+      if (!skipRecent) {
+        addRecent({
+          url,
+          name,
+          lang: matched?.lang || '',
+          nsfw: matched?.nsfw || 0,
+          ...(matched?.pkg ? { pkg: matched.pkg } : {}),
+          ...(matched?.iconUrl ? { iconUrl: matched.iconUrl } : {}),
+          ...(matched?.emoji ? { emoji: matched.emoji } : {}),
+        }).catch(() => {})
+      }
 
-      // Decide proxy vs direct — fully resolve before touching the iframe
+      // Per-site "always open in a new tab" preference. Explicit embedded
+      // opens from the detail sheet pass forceEmbed and skip this.
+      if (!forceEmbed && isHostMarkedExternal(settings.embedExternalHosts, host)) {
+        window.open(url, '_blank', 'noopener,noreferrer')
+        return
+      }
+
+      if (historyMode === 'push' || historyMode === 'replace') {
+        const state = {
+          perryEmbed: { url, name: displayName, pushed: historyMode === 'push' },
+        }
+        try {
+          const href = buildEmbedDeepLink(window.location.href, url, displayName)
+          if (historyMode === 'push') window.history.pushState(state, '', href)
+          else window.history.replaceState(state, '', href)
+        } catch {
+          // history unavailable — the embed itself still works
+        }
+      }
+
+      // Cancel/supersede any earlier open attempt.
+      openTokenRef.current += 1
+      const token = openTokenRef.current
+      proxyCheckControllerRef.current?.abort()
+      proxyCheckControllerRef.current = null
+      embedActiveRef.current = true
+
+      // Reset — keep the iframe hidden on about:blank while deciding proxy vs direct.
+      setRawUrl(url)
+      setFrameUrl(url)
+      setIframeSrc('about:blank')
+      setIsDirect(false)
+      setSourceName(displayName)
+      setSourceStatus('loading')
+      setEmbedIssue('')
+      setEmbedErrorCode('')
+      setFrameTitle('')
+      setFrameSource(matched || { name: displayName, baseUrl: url, lang: '', nsfw: 0 })
+      setEmbedNav({ stack: [url], index: 0 })
+      setReloadKey((key) => key + 1)
+
+      if (forceRetry && host) embedMemory.clearHost(host)
+
+      // Known failures skip the probe/timeout (the overlay offers Try again,
+      // which clears this cache and retries fresh).
+      const cachedFailure = host ? embedMemory.getFailure(host) : null
+      if (cachedFailure) {
+        setSourceStatus('error')
+        setEmbedIssue(cachedFailure)
+        setEmbedErrorCode('EMBED_BLOCKED')
+        return
+      }
+
+      // Decide proxy vs direct — fully resolve before touching the iframe.
       let direct = false
       let embedMessage = ''
-
+      let errorCodeOut = ''
       const isHttps = url.startsWith('https:')
+      const cachedDecision = host ? embedMemory.getDecision(host) : null
 
       if (isHttps) {
-        // Silent proxy pre-check — only reads headers, never shows anything to the user
-        const controller = new AbortController()
-        proxyCheckControllerRef.current = controller
-        const timeoutId = window.setTimeout(() => controller.abort(), PRECHECK_TIMEOUT_MS)
-        try {
-          let errorCode = ''
-          let errorMessage = ''
+        if (cachedDecision) {
+          direct = cachedDecision.direct
+        } else {
+          // Silent proxy pre-check — only reads headers, never shows anything to the user.
+          const controller = new AbortController()
+          proxyCheckControllerRef.current = controller
+          const timeoutId = window.setTimeout(() => controller.abort(), PRECHECK_TIMEOUT_MS)
           try {
-            const res = await fetch(
-              `/api/proxy?url=${encodeURIComponent(url)}`,
-              { signal: controller.signal },
-            )
-            errorCode = res.headers.get('x-proxy-error-code') || ''
-            errorMessage = decodeURIComponent(res.headers.get('x-proxy-error-message') || '')
-            controller.abort()
-          } catch (err: unknown) {
-            if (!(err instanceof DOMException && err.name === 'AbortError')) throw err
-          }
+            let errorCode = ''
+            let errorMessage = ''
+            try {
+              const res = await fetch(buildProxyFrameUrl(url), { signal: controller.signal })
+              errorCode = res.headers.get('x-proxy-error-code') || ''
+              errorMessage = decodeURIComponent(res.headers.get('x-proxy-error-message') || '')
+              controller.abort()
+            } catch (err: unknown) {
+              if (!(err instanceof DOMException && err.name === 'AbortError')) throw err
+            }
+            if (token !== openTokenRef.current) return
 
-          if (errorCode === EMBED_UNSUPPORTED_CODE) {
-            embedMessage = errorMessage
-          } else if (DIRECT_FALLBACK_CODES.has(errorCode)) {
+            if (errorCode === EMBED_UNSUPPORTED_CODE) {
+              embedMessage = errorMessage || 'Source refused to be embedded.'
+              errorCodeOut = errorCode
+            } else if (DIRECT_FALLBACK_CODES.has(errorCode)) {
+              direct = true
+              if (host) embedMemory.setDecision(host, true)
+            } else if (errorCode && DEAD_CODES.has(errorCode)) {
+              // Genuinely unreachable — show the dismissible overlay instead of
+              // a raw error page in the frame with a bogus "live" badge.
+              embedMessage = errorMessage || 'Source is unavailable.'
+              errorCodeOut = errorCode
+            } else if (host) {
+              embedMemory.setDecision(host, false)
+            }
+          } catch {
+            if (token !== openTokenRef.current) return
             direct = true
-          } else if (errorCode && DEAD_CODES.has(errorCode)) {
-            // Genuinely unreachable — show the dismissible overlay instead of
-            // a raw error page in the frame with a bogus "live" badge.
-            embedMessage = errorMessage || 'Source is unavailable.'
+            if (host) embedMemory.setDecision(host, true)
+          } finally {
+            window.clearTimeout(timeoutId)
+            if (proxyCheckControllerRef.current === controller) {
+              proxyCheckControllerRef.current = null
+            }
           }
-        } catch {
-          direct = true
-        } finally {
-          window.clearTimeout(timeoutId)
-          proxyCheckControllerRef.current = null
         }
       } else {
-        // Non-https — always direct, skip pre-check entirely
+        // Non-https — always direct, skip pre-check entirely.
         direct = true
       }
+      if (token !== openTokenRef.current) return
 
-      // Set both together — iframe gets correct src on first render, no flash.
-      // A pre-check failure with nothing to show keeps the frame parked at
-      // about:blank behind the overlay.
-      setIsDirect(direct)
-      setIframeSrc(
-        embedMessage && !direct
-          ? 'about:blank'
-          : direct
-            ? url
-            : `/api/proxy?url=${encodeURIComponent(url)}`,
-      )
-      if (embedMessage) {
+      if (embedMessage && !direct) {
+        if (host) embedMemory.setFailure(host, embedMessage)
+        setIsDirect(false)
+        setIframeSrc('about:blank')
         setEmbedIssue(embedMessage)
+        setEmbedErrorCode(errorCodeOut || EMBED_UNSUPPORTED_CODE)
         setSourceStatus('error')
+        return
       }
+
+      // Proxied opens resume the last page visited on that host when available.
+      const resumedUrl = !direct && resume ? getLastEmbedUrl(url) : null
+      const targetUrl = resumedUrl || url
+      setIsDirect(direct)
+      setEmbedNav({ stack: [targetUrl], index: 0 })
+      if (resumedUrl) {
+        setRawUrl(resumedUrl)
+        setFrameUrl(resumedUrl)
+        replaceEmbedEntry(resumedUrl, displayName)
+      }
+      setIframeSrc(direct ? url : buildProxyFrameUrl(targetUrl))
     },
-    [addRecent, repos, settings.customSites],
+    [
+      addRecent,
+      repos,
+      settings.customSites,
+      settings.embedExternalHosts,
+      replaceEmbedEntry,
+    ],
   )
 
-  const handleHome = useCallback(() => {
+  useEffect(() => {
+    openEmbedRef.current = openEmbed
+  }, [openEmbed])
+
+  const clearFrameState = useCallback(() => {
+    openTokenRef.current += 1
     proxyCheckControllerRef.current?.abort()
     proxyCheckControllerRef.current = null
+    embedActiveRef.current = false
     setIframeSrc('')
     setFrameUrl('')
     setRawUrl('')
@@ -216,8 +425,68 @@ export default function Home() {
     setSourceName('')
     setSourceStatus('idle')
     setEmbedIssue('')
-    setActiveTab(null)
+    setEmbedErrorCode('')
+    setFrameSource(null)
+    setFrameTitle('')
+    setEmbedNav({ stack: [], index: 0 })
+    setShared(false)
+    if (shareTimerRef.current) {
+      window.clearTimeout(shareTimerRef.current)
+      shareTimerRef.current = null
+    }
   }, [])
+
+  const handleSelect = useCallback(
+    (url: string, name: string) => {
+      void openEmbed(url, name, { history: 'push' })
+    },
+    [openEmbed],
+  )
+
+  const handleHome = useCallback(() => {
+    const wasEmbedActive = embedActiveRef.current
+    clearFrameState()
+    setActiveTab(null)
+    if (!wasEmbedActive) return
+    const state = window.history.state as { perryEmbed?: { pushed?: boolean } } | null
+    if (state?.perryEmbed?.pushed) {
+      try {
+        window.history.back()
+      } catch {
+        // ignore
+      }
+    } else if (state?.perryEmbed) {
+      try {
+        window.history.replaceState(null, '', removeEmbedParamsFromHref(window.location.href))
+      } catch {
+        // ignore
+      }
+    }
+  }, [clearFrameState])
+
+  // Browser/Android back (and forward) while a source is embedded.
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as { perryEmbed?: { url?: string; name?: string } } | null
+      const target = state?.perryEmbed
+      if (target && typeof target.url === 'string' && isPublicHttpUrl(target.url)) {
+        const name = sanitizeEmbedName(target.name) || hostOfUrl(target.url) || target.url
+        void openEmbedRef.current(target.url, name, {
+          history: 'none',
+          forceEmbed: true,
+          forceRetry: false,
+          resume: false,
+          skipRecent: true,
+        })
+        return
+      }
+      if (embedActiveRef.current) {
+        clearFrameState()
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [clearFrameState])
 
   const handleBookmark = useCallback((source: Source) => {
     toggleBookmark(source)
@@ -238,9 +507,21 @@ export default function Home() {
   const handleOpenEmbedded = useCallback(
     (url: string, name: string) => {
       setDetail(null)
-      void handleSelect(url, name)
+      void openEmbed(url, name, { history: 'push', forceEmbed: true })
     },
-    [handleSelect],
+    [openEmbed],
+  )
+
+  const handleSetExternalHost = useCallback(
+    async (host: string, external: boolean) => {
+      const current = settings.embedExternalHosts || []
+      const key = normalizeHost(host)
+      const next = external
+        ? normalizeEmbedExternalHosts([...current, key]) || []
+        : current.filter((item) => normalizeHost(item) !== key)
+      await saveSettings({ embedExternalHosts: next })
+    },
+    [saveSettings, settings.embedExternalHosts],
   )
 
   const handleFrameLoad = useCallback(() => {
@@ -251,8 +532,9 @@ export default function Home() {
     if (!iframeSrc || iframeSrc === 'about:blank' || embedIssue) return
     // Cross-origin (direct) and sandboxed (proxied) frames are intentionally
     // unreadable — embed failures are detected server-side instead.
+    if (frameUrl && isPublicHttpUrl(frameUrl)) rememberEmbedUrl(frameUrl)
     setSourceStatus('live')
-  }, [iframeSrc, embedIssue])
+  }, [iframeSrc, embedIssue, frameUrl])
 
   // Proxied frames run in an opaque origin, so their postMessages arrive with
   // event.origin === "null" — also require the active iframe as the sender.
@@ -263,19 +545,70 @@ export default function Home() {
       if (event.origin !== 'null' || event.source !== iframeRef.current?.contentWindow) return
       const data = event.data
       if (!data || typeof data !== 'object' || data.source !== 'perry-proxy') return
-      if (data.type === 'embed-refused') {
-        setEmbedIssue('Source refused to work embedded. Use Open in Tab.')
-      } else if (data.type === 'connection-failed') {
-        setEmbedIssue('Realtime connection was refused by the source. Use Open in Tab.')
-      } else {
+
+      const messageUrl =
+        typeof data.url === 'string' && isPublicHttpUrl(data.url) ? data.url : ''
+
+      if (data.type === 'navigated' && messageUrl) {
+        const replace = !!data.replace
+        const traverse = !!data.traverse
+        setRawUrl(messageUrl)
+        setFrameUrl(messageUrl)
+        setEmbedNav((prev) => {
+          if (traverse) {
+            const index = prev.stack.indexOf(messageUrl)
+            if (index >= 0) return { ...prev, index }
+            const stack = prev.stack.slice()
+            stack[prev.index] = messageUrl
+            return { ...prev, stack }
+          }
+          if (prev.stack[prev.index] === messageUrl) return prev
+          if (replace) {
+            const stack = prev.stack.slice(0, prev.index + 1)
+            stack[prev.index] = messageUrl
+            return { ...prev, stack }
+          }
+          // Cross-document Back/Forward reloads report the target page as a
+          // fresh navigation — move the existing stack index instead of duplicating it.
+          const existing = prev.stack.indexOf(messageUrl)
+          if (existing >= 0) return { ...prev, index: existing }
+          const stack = [...prev.stack.slice(0, prev.index + 1), messageUrl].slice(-100)
+          return { stack, index: stack.length - 1 }
+        })
+        rememberEmbedUrl(messageUrl)
+        replaceEmbedEntry(messageUrl, sourceName)
         return
       }
-      setSourceStatus('error')
+
+      if (data.type === 'title' && typeof data.title === 'string') {
+        setFrameTitle(data.title)
+        return
+      }
+
+      if (data.type === 'embed-refused' || data.type === 'connection-failed') {
+        const issueUrl = messageUrl || frameUrl || rawUrl
+        const issue =
+          data.type === 'embed-refused'
+            ? 'Source refused to work embedded. Use Open in Tab.'
+            : 'Realtime connection was refused by the source. Use Open in Tab.'
+        if (messageUrl) {
+          setRawUrl(messageUrl)
+          setFrameUrl(messageUrl)
+          replaceEmbedEntry(messageUrl, sourceName)
+        }
+        const host = hostOfUrl(issueUrl)
+        if (host) embedMemory.setFailure(host, issue)
+        setEmbedIssue(issue)
+        setEmbedErrorCode(
+          data.type === 'embed-refused' ? 'EMBED_REFUSED' : 'CONNECTION_FAILED',
+        )
+        setSourceStatus('error')
+      }
     }
 
     window.addEventListener('message', onProxyMessage)
     return () => window.removeEventListener('message', onProxyMessage)
-  }, [iframeSrc])
+  }, [iframeSrc, frameUrl, rawUrl, sourceName, replaceEmbedEntry])
 
   // Direct frames that hang forever (never fire load) get the overlay after 8s.
   useEffect(() => {
@@ -289,11 +622,23 @@ export default function Home() {
       return
     }
     const timer = window.setTimeout(() => {
-      setEmbedIssue('Source refused the connection even when loaded directly. Use Open in Tab.')
+      const issue =
+        'Source refused the connection even when loaded directly. Use Open in Tab.'
+      const host = hostOfUrl(rawUrl || frameUrl)
+      if (host) embedMemory.setFailure(host, issue)
+      setEmbedIssue(issue)
+      setEmbedErrorCode('DIRECT_TIMEOUT')
       setSourceStatus('error')
     }, 8000)
     return () => window.clearTimeout(timer)
-  }, [isDirect, iframeSrc, embedIssue, sourceStatus])
+  }, [isDirect, iframeSrc, embedIssue, sourceStatus, rawUrl, frameUrl])
+
+  // Clear the "link copied" tick if the embed closes mid-feedback.
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current)
+    }
+  }, [])
 
   const dismissIssue = useCallback(() => {
     if (!iframeSrc || iframeSrc === 'about:blank') {
@@ -359,6 +704,87 @@ export default function Home() {
     }
   }, [])
 
+  /** Clears cached failure/decision state and probes the source again. */
+  const retryEmbed = useCallback(() => {
+    const target = isPublicHttpUrl(rawUrl) ? rawUrl : frameUrl
+    if (!target) return
+    const host = hostOfUrl(target)
+    if (host) embedMemory.clearHost(host)
+    void openEmbedRef.current(target, sourceName, {
+      history: 'none',
+      forceEmbed: true,
+      forceRetry: true,
+      resume: false,
+      skipRecent: true,
+    })
+  }, [rawUrl, frameUrl, sourceName])
+
+  const handleAlwaysExternal = useCallback(() => {
+    const target = isPublicHttpUrl(rawUrl) ? rawUrl : frameUrl
+    const host = hostOfUrl(target)
+    // Open synchronously so the popup blocker still sees a user gesture.
+    openExternal(target)
+    if (host) {
+      const next = normalizeEmbedExternalHosts([...(settings.embedExternalHosts || []), host]) || []
+      embedMemory.clearHost(host)
+      void saveSettings({ embedExternalHosts: next })
+    }
+    handleHome()
+  }, [rawUrl, frameUrl, openExternal, settings.embedExternalHosts, saveSettings, handleHome])
+
+  const handleReload = useCallback(() => {
+    if (!frameUrl) return
+    if (embedIssue || !iframeSrc || iframeSrc === 'about:blank') {
+      retryEmbed()
+      return
+    }
+    setEmbedIssue('')
+    setEmbedErrorCode('')
+    setFrameTitle('')
+    setSourceStatus('loading')
+    // Reload the page currently shown in the frame, not the one first opened.
+    setIframeSrc(isDirect ? frameUrl : buildProxyFrameUrl(frameUrl))
+    setReloadKey((key) => key + 1)
+  }, [frameUrl, embedIssue, iframeSrc, isDirect, retryEmbed])
+
+  const postFrameHistory = useCallback(
+    (type: 'back' | 'forward') => {
+      if (isDirect) return
+      const win = iframeRef.current?.contentWindow
+      if (!win) return
+      try {
+        win.postMessage({ source: 'perry-parent', type }, '*')
+      } catch {
+        // frame not ready yet
+      }
+    },
+    [isDirect],
+  )
+
+  const handleFrameBack = useCallback(() => {
+    if (embedNav.index <= 0) return
+    postFrameHistory('back')
+  }, [embedNav.index, postFrameHistory])
+
+  const handleFrameForward = useCallback(() => {
+    if (embedNav.index >= embedNav.stack.length - 1) return
+    postFrameHistory('forward')
+  }, [embedNav.index, embedNav.stack.length, postFrameHistory])
+
+  const handleShare = useCallback(async () => {
+    const target = isPublicHttpUrl(frameUrl) ? frameUrl : rawUrl
+    if (!isPublicHttpUrl(target)) return
+    const href = buildEmbedDeepLink(window.location.href, target, sourceName)
+    const ok = await copyToClipboard(href)
+    if (!ok) return
+    setShared(true)
+    if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current)
+    shareTimerRef.current = window.setTimeout(() => {
+      setShared(false)
+      shareTimerRef.current = null
+    }, 2200)
+  }, [frameUrl, rawUrl, sourceName])
+
   const allLangs = useMemo(
     () =>
       Array.from(
@@ -407,6 +833,7 @@ export default function Home() {
   const detailSite = detail?.origin === 'mysites'
     ? findCustomSiteByUrl(settings.customSites, detailUrl)
     : undefined
+  const frameLoading = sourceStatus === 'loading' && !embedIssue
 
   return (
     <MotionConfig reducedMotion="user">
@@ -428,68 +855,165 @@ export default function Home() {
 
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {frameUrl ? (
-            <div className="absolute inset-0">
-              <iframe
-                ref={iframeRef}
-                src={iframeSrc}
-                title={sourceName ? `${sourceName} — embedded source` : 'Embedded source'}
-                onLoad={handleFrameLoad}
-                className={`w-full h-full ${embedIssue || iframeSrc === 'about:blank' ? 'pointer-events-none opacity-0' : ''}`}
-                // Proxied frames get an opaque origin (no allow-same-origin) so
-                // third-party scripts can never touch app storage or APIs.
-                // Direct frames keep same-origin so the target site's own
-                // storage keeps working.
-                sandbox={
-                  isDirect
-                    ? 'allow-scripts allow-same-origin allow-forms allow-popups'
-                    : 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
-                }
-                referrerPolicy="no-referrer-when-downgrade"
-                allowFullScreen
+            <div className="flex min-h-0 flex-1 flex-col">
+              <EmbedToolbar
+                label={embedLocationLabel(frameUrl || rawUrl)}
+                title={frameTitle ? `${frameTitle} · ${frameUrl || rawUrl}` : frameUrl || rawUrl}
+                canGoBack={!isDirect && embedNav.index > 0}
+                canGoForward={!isDirect && embedNav.index < embedNav.stack.length - 1}
+                historyAvailable={!isDirect}
+                shared={shared}
+                onBack={handleFrameBack}
+                onForward={handleFrameForward}
+                onReload={handleReload}
+                onShare={() => void handleShare()}
               />
-              {embedIssue ? (
-                <div className="absolute inset-0 grid place-items-center p-5">
+              <div
+                className="relative min-h-0 flex-1 overflow-hidden"
+                style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+              >
+                <iframe
+                  key={reloadKey}
+                  ref={iframeRef}
+                  src={iframeSrc}
+                  title={
+                    `${sourceName || 'Source'}${frameTitle ? ` — ${frameTitle}` : ''} — embedded source`
+                  }
+                  onLoad={handleFrameLoad}
+                  aria-busy={frameLoading ? true : undefined}
+                  tabIndex={frameLoading || embedIssue ? -1 : 0}
+                  className={`h-full w-full ${
+                    frameLoading || embedIssue || iframeSrc === 'about:blank'
+                      ? 'pointer-events-none opacity-0'
+                      : ''
+                  }`}
+                  // Proxied frames get an opaque origin (no allow-same-origin) so
+                  // third-party scripts can never touch app storage or APIs.
+                  // Direct frames keep same-origin so the target site's own
+                  // storage keeps working.
+                  sandbox={
+                    isDirect
+                      ? 'allow-scripts allow-same-origin allow-forms allow-popups'
+                      : 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
+                  }
+                  allow="fullscreen; autoplay; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+
+                {frameLoading ? (
                   <div
-                    role="alert"
-                    className="glass-panel animate-rise w-full max-w-md rounded-[28px] p-6 shadow-tv-lg"
+                    role="status"
+                    aria-live="polite"
+                    className="absolute inset-0 grid place-items-center p-6"
                   >
-                    <p className="flex items-center gap-2 text-[12px] font-semibold text-[#FF9F0A]">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#FF9F0A]" />
-                      Embed blocked
-                    </p>
-                    <h2 className="mt-2 text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[#F5F5F7]">
-                      Embedded view unavailable
-                    </h2>
-                    <p className="mt-2.5 text-[13.5px] leading-relaxed text-white/60">{embedIssue}</p>
-                    <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                    <div className="flex max-w-xs flex-col items-center gap-3 text-center">
+                      <SourceIcon
+                        name={frameSource?.name || sourceName || 'Source'}
+                        pkg={frameSource?.pkg}
+                        iconUrl={frameSource?.iconUrl}
+                        emoji={frameSource?.emoji}
+                        url={(frameSource ? getValidSourceUrl(frameSource) : null) || frameUrl}
+                        size={64}
+                      />
+                      <p className="max-w-full truncate text-[14px] font-semibold text-[#F5F5F7]">
+                        {sourceName || hostOfUrl(frameUrl)}
+                      </p>
+                      <p className="flex items-center gap-2 text-[12.5px] font-medium text-white/50">
+                        <span
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/20 border-t-accent"
+                        />
+                        Opening {sourceName ? sourceName : 'source'}…
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                {embedIssue ? (
+                  <div className="absolute inset-0 grid place-items-center p-5">
+                    <div
+                      role="alert"
+                      className="glass-panel animate-rise w-full max-w-md rounded-[28px] p-6 shadow-tv-lg"
+                    >
+                      <p className="flex items-center gap-2 text-[12px] font-semibold text-[#FF9F0A]">
+                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#FF9F0A]" />
+                        Embed blocked
+                      </p>
+                      <div className="mt-3 flex items-center gap-3">
+                        <SourceIcon
+                          name={frameSource?.name || sourceName || 'Source'}
+                          pkg={frameSource?.pkg}
+                          iconUrl={frameSource?.iconUrl}
+                          emoji={frameSource?.emoji}
+                          url={(frameSource ? getValidSourceUrl(frameSource) : null) || rawUrl || frameUrl}
+                          size={40}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[14px] font-semibold text-[#F5F5F7]">
+                            {sourceName || hostOfUrl(rawUrl || frameUrl)}
+                          </p>
+                          <p
+                            title={embedErrorCode || undefined}
+                            className="mt-0.5 flex items-center gap-1.5 text-[11.5px] font-medium text-white/45"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ background: isDirect ? '#FF9F0A' : '#64D2FF' }}
+                            />
+                            {isDirect ? 'Direct connection failed' : 'Proxy connection failed'}
+                          </p>
+                        </div>
+                      </div>
+                      <h2 className="mt-3 text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[#F5F5F7]">
+                        Embedded view unavailable
+                      </h2>
+                      <p className="mt-2.5 text-[13.5px] leading-relaxed text-white/60">{embedIssue}</p>
+                      <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={retryEmbed}
+                          className="btn-primary press flex-1 px-5 text-[14px]"
+                        >
+                          Try again
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const urlToOpen = isPublicHttpUrl(rawUrl) ? rawUrl : frameUrl
+                            openExternal(urlToOpen)
+                          }}
+                          className="btn-glass press px-5 text-[14px]"
+                        >
+                          Open in Tab
+                        </button>
+                        <button
+                          type="button"
+                          onClick={dismissIssue}
+                          className="btn-glass press px-5 text-[14px]"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          const urlToOpen = isPublicHttpUrl(rawUrl) ? rawUrl : frameUrl
-                          openExternal(urlToOpen)
-                        }}
-                        className="btn-primary press flex-1 px-5 text-[14px]"
+                        onClick={handleAlwaysExternal}
+                        className="press-sm mt-3 flex min-h-[44px] w-full items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] px-4 text-[12.5px] font-medium text-white/60 hover:bg-white/[0.06] hover:text-white"
                       >
-                        Open in Tab
+                        Don&apos;t embed this site again
                       </button>
                       <button
                         type="button"
-                        onClick={dismissIssue}
-                        className="btn-glass press px-5 text-[14px]"
+                        onClick={handleHome}
+                        className="press-sm mt-1.5 min-h-[44px] w-full text-[13px] font-medium text-white/45 hover:text-white"
                       >
-                        Dismiss
+                        Back to home
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleHome}
-                      className="press-sm mt-3 min-h-[44px] w-full text-[13px] font-medium text-white/45 hover:text-white"
-                    >
-                      Back to home
-                    </button>
                   </div>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>
           ) : (
             <>
@@ -558,6 +1082,8 @@ export default function Home() {
           source={detail?.source || null}
           origin={detail?.origin}
           preferExternal={!!settings.preferExternal}
+          externalHosts={settings.embedExternalHosts}
+          onSetExternalHost={(host, external) => void handleSetExternalHost(host, external)}
           recentNote={detailRecent?.note}
           onSaveRecentNote={updateRecentNote}
           onClose={closeDetail}

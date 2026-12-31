@@ -9,7 +9,7 @@ Perry Hub brings manga, anime, alternative sources, live IPTV and your saved web
 - **Accent everywhere + custom colour:** Perry Hub buttons, the brand mark, active dock capsules, play buttons, search highlights, toggles and focus rings now follow your accent. Choose from six presets (Perry Blue, Tangerine, Lilac, Mint, Rose, Aqua) or pick any custom hex colour from **Settings → Appearance**. Custom colours are checked for readability on the dark canvas, saved with your settings and included in backups.
 - **Calmer search focus:** tapping or focusing a search field draws a neutral (colourless) border instead of an accent border; it brightens softly and tints only the search glyph.
 - **Mobile search fixes:** on iPhone, the text caret no longer drifts above the search bar when the keyboard opens, and clearing a Library search restores the full list immediately instead of flashing an empty state.
-- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.2`) and is bumped with each update.
+- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.3`) and is bumped with each update.
 
 ## What's new in v3
 
@@ -157,10 +157,11 @@ Proxied pages run in a sandboxed opaque origin, which some sites treat as broken
 
 - **Storage shims** — `localStorage`/`sessionStorage`/cookies fall back to in-memory implementations when the opaque origin blocks them (storage resets on hard navigation; IndexedDB is not shimmed).
 - **Navigation containment** — user clicks, GET form submissions, and `pushState` are rewritten back through the proxy so the frame never lands on the real origin (which would render blank behind `X-Frame-Options`). `_blank` links and `POST` forms intentionally escape (POST isn't proxied).
-- **Refusal detection** — a scanner looks for explicit "open in external browser" interstitials and, after a failed WebSocket handshake (WebSockets can't be proxied serverless), connection-failure copy; either posts a message to the parent shell.
+- **Refusal detection** — a scanner looks for explicit "open in external browser" interstitials and, after a failed WebSocket handshake (WebSockets can't be proxied serverless), connection-failure copy; either posts a message to the parent shell with the current page URL.
+- **Navigation reporting** — proxied pages report `pushState`, `replaceState`, `popstate` and document-title changes to the parent, which drives the in-frame Back/Forward/Reload toolbar, keeps the address bar's `?embed=` deep link in sync, and remembers the last visited page per host to resume next time.
 - **Direct-first fallback** — proxy pre-check failures for TLS/connection/fetch errors load the raw URL in the frame directly; a hung direct frame gets the overlay after 8s. The pre-check itself has an 8s client timeout so a slow probe never stalls opening a source.
 
-When a refusal is detected or the page is unreachable, the overlay offers **Open in Tab** to load the site outside Perry Hub's iframe sandbox.
+The embedded view adds a loading surface while the proxy/direct decision runs, a browser-style Back/Forward/Reload/Share toolbar, and history integration so the browser/Android back button closes the frame. Proxy-vs-direct decisions and embed failures are cached per host for the session; per-site "Always open in new tab" preferences live in the source detail sheet and Settings. When a refusal is detected or the page is unreachable, the overlay shows the source icon/name, whether the proxy or direct connection failed, and offers **Try again**, **Open in Tab**, **Don't embed this site again**, **Dismiss** and **Back to home**. Embeds also request `fullscreen`, `autoplay`, `encrypted-media` and `picture-in-picture` permissions and pad for the bottom safe area.
 
 > **Note for iOS:** third-party sites that send `X-Frame-Options: DENY` or restrictive `frame-ancestors` cannot be embedded by Safari even through the proxy's sandboxed document (the proxy rewrites/strips headers where possible, but cookies/login-gated sites and some anti-bot pages still refuse). When that happens the overlay's **Open in Tab** button (and the navbar's Open in Tab icon) is the reliable path — Safari opens it in a real tab with full functionality.
 

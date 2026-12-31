@@ -107,6 +107,11 @@ body {
   background: var(--search-dock-solid);
 }
 
+/* Slim browser-style bar above embedded sources. */
+.embed-toolbar {
+  background: var(--search-dock-solid);
+}
+
 /* Search fields stay calm while focused: a neutral (colourless) border, no
    accent border or inner outline, a slightly brighter surface and an
    accent-tinted search glyph. The field itself never uses backdrop-filter or
