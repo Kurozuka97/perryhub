@@ -17,7 +17,7 @@ Perry Hub brings manga, anime, alternative sources, live IPTV and your saved web
 
 Perry Hub is built mobile-first for iPhone (iOS Safari and installed home-screen PWA):
 
-- **Safe areas & dynamic viewport** — `viewport-fit=cover`, `100dvh` shell height, and `env(safe-area-inset-*)` padding on the navbar, swipeable dock, sheets, player, and auth screen.
+- **Safe areas & dynamic viewport** — `viewport-fit=cover`, `100dvh` shell height, and `env(safe-area-inset-*)` padding on the navbar, slide-to-select dock, sheets, player, and auth screen.
 - **No input zoom** — form fields are forced to 16px on phones so iOS Safari never zooms the page on focus; inputs carry proper `autocomplete` / `enterKeyHint` attributes.
 - **Touch targets** — interactive controls are at least 44×44pt; `touch-action: manipulation` removes tap delay; hover styles only apply on devices that actually hover (`hoverOnlyWhenSupported`).
 - **Self-hosted fonts** — Inter Tight and DM Mono are bundled via `next/font`.
@@ -27,7 +27,7 @@ Perry Hub is built mobile-first for iPhone (iOS Safari and installed home-screen
 
 ### Mobile navigation
 
-Phones get a floating, horizontally swipeable glass dock with six destinations (Home, Manga, Anime, Alt, Live, My Sites). It snaps item by item and is hidden while a source is embedded. The same destinations appear in the desktop capsule (where a tight window can scroll it). Library and Settings open full-screen on phones; picker controls use bottom sheets. Desktop uses a centered Settings dialog.
+Phones get a floating glass dock with six destinations (Home, Manga, Anime, Alt, Live, My Sites) all kept in view. Press and slide across the dock to move the highlight between sections, then release to open it; a simple tap still works. It is hidden while a source is embedded. The same destinations appear in the desktop capsule. Library and Settings open full-screen on phones; picker controls use bottom sheets. Desktop uses a centered Settings dialog.
 
 ---
 
