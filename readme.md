@@ -9,7 +9,8 @@ Perry Hub brings manga, anime, alternative sources, live IPTV and your saved web
 - **Accent everywhere + custom colour:** Perry Hub buttons, the brand mark, active dock capsules, play buttons, search highlights, toggles and focus rings now follow your accent. Choose from six presets (Perry Blue, Tangerine, Lilac, Mint, Rose, Aqua) or pick any custom hex colour from **Settings → Appearance**. Custom colours are checked for readability on the dark canvas, saved with your settings and included in backups.
 - **Calmer search focus:** tapping or focusing a search field draws a neutral (colourless) border instead of an accent border; it brightens softly and tints only the search glyph.
 - **Mobile search fixes:** on iPhone, the text caret no longer drifts above the search bar when the keyboard opens, and clearing a Library search restores the full list immediately instead of flashing an empty state.
-- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.2`) and is bumped with each update.
+- **Mobile embedded viewer:** the address bar sits at the bottom on phones with close, reload and open-in-tab controls. Closing the viewer returns to the previous Perry Hub section.
+- **Version tracking:** the app version is shown in Settings (`Perry Hub v3.1.4`) and is bumped with each update.
 
 ## What's new in v3
 

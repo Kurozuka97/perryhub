@@ -1,6 +1,6 @@
 'use client'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ChevronLeft, ExternalLink, House, UserRound } from 'lucide-react'
+import { ExternalLink, Globe2, House, LoaderCircle, RotateCw, UserRound, X } from 'lucide-react'
 import { Destination } from '@/lib/types'
 import { isPublicHttpUrl } from '@/lib/net'
 import Icon from './Icon'
@@ -17,6 +17,8 @@ interface Props {
   sourceStatus: 'idle' | 'loading' | 'live' | 'error'
   frameUrl?: string
   rawUrl?: string
+  onCloseFrame: () => void
+  onReloadFrame: () => void
   authMode: 'loading' | 'auth' | 'guest' | 'user'
   perryId: string | null
   /** Chosen profile icon (preset id or uploaded image), rendered in the avatar button. */
@@ -35,28 +37,13 @@ const CAPSULE_ITEMS: { key: Destination; label: string }[] = [
   { key: 'mysites', label: 'My Sites' },
 ]
 
-const mono = 'var(--font-mono), monospace'
 const capsuleEdgeMask = 'linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%)'
 
 export default function Navbar({
   onNavigate, frameActive, onHome, sourceName, sourceStatus,
-  frameUrl, rawUrl, authMode, perryId, avatar, onOpenSettings, activeKey,
+  frameUrl, rawUrl, onCloseFrame, onReloadFrame, authMode, perryId, avatar, onOpenSettings, activeKey,
 }: Props) {
   const reduceMotion = useReducedMotion()
-
-  const statusColor = {
-    idle: 'rgba(245,245,247,0.35)',
-    loading: '#FF9F0A',
-    live: 'var(--accent)',
-    error: '#FF453A',
-  }[sourceStatus]
-
-  const statusLabel = {
-    idle: 'Standby',
-    loading: 'Loading',
-    live: 'Live',
-    error: 'Error',
-  }[sourceStatus]
 
   const openInTab = () => {
     const urlToOpen = rawUrl && rawUrl !== '#' ? rawUrl : frameUrl
@@ -92,6 +79,40 @@ export default function Navbar({
     </button>
   )
 
+  if (frameActive) {
+    const url = rawUrl || frameUrl || ''
+    const host = isPublicHttpUrl(url) ? new URL(url).hostname : ''
+    const loading = sourceStatus === 'loading'
+    const control = 'press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/75 hover:bg-white/10 hover:text-white disabled:opacity-40'
+    return (
+      <nav aria-label="Embedded browser" className="order-last z-50 shrink-0 border-t border-white/10 bg-[#111114] md:order-first md:border-b md:border-t-0">
+        <div
+          className="mx-auto flex max-w-4xl items-center gap-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] md:pt-[max(0.375rem,env(safe-area-inset-top))] md:pb-1.5"
+        >
+          <button type="button" onClick={onCloseFrame} aria-label="Close embedded viewer" className={control}>
+            <Icon icon={X} size="md" />
+          </button>
+          <div title={url} className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] pl-3">
+            <span aria-hidden="true" className={loading ? 'shrink-0 text-accent motion-safe:animate-spin' : 'shrink-0 text-white/55'}>
+              <Icon icon={loading ? LoaderCircle : Globe2} size="sm" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[10px] font-medium leading-tight text-white/55">{sourceName}</p>
+              <p className="truncate text-[13px] font-semibold leading-tight text-white/90">{host}</p>
+            </div>
+            <button type="button" onClick={onReloadFrame} disabled={loading} aria-label="Reload source" className={control}>
+              <Icon icon={RotateCw} size="sm" />
+            </button>
+          </div>
+          <button type="button" onClick={openInTab} aria-label="Open source in a new tab" className={control}>
+            <Icon icon={ExternalLink} size="sm" />
+          </button>
+          {avatarButton}
+        </div>
+      </nav>
+    )
+  }
+
   return (
     <nav
       aria-label="Main"
@@ -103,41 +124,6 @@ export default function Navbar({
       }}
     >
       <div className="mx-auto flex min-h-[56px] w-full max-w-7xl items-center justify-between gap-2 px-1 md:min-h-[68px] md:px-5">
-        {/* Left: brand or back-in-frame control */}
-        {frameActive ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
-            <button
-              type="button"
-              onClick={onHome}
-              aria-label="Back to home"
-              className="press flex min-h-[44px] shrink-0 items-center gap-1 rounded-full pl-1.5 pr-3.5 text-white/80 hover:bg-white/[0.06] hover:text-white"
-            >
-              <Icon icon={ChevronLeft} size="md" />
-              <span className="text-[14px] font-medium">Home</span>
-            </button>
-            <div
-              role="status"
-              aria-label={`Source status: ${statusLabel}`}
-              className="flex min-h-[36px] min-w-0 items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.04] px-3"
-            >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{
-                  background: statusColor,
-                  boxShadow: sourceStatus === 'live' ? '0 0 8px rgb(var(--accent-rgb) / 0.8)' : 'none',
-                  animation: sourceStatus === 'loading' ? 'pulse 1.2s ease-in-out infinite' : undefined,
-                }}
-              />
-              <span
-                className="max-w-[150px] truncate text-[12px] font-medium text-white/70 sm:max-w-[220px]"
-                style={{ fontFamily: sourceStatus === 'live' ? undefined : mono }}
-              >
-                {sourceStatus === 'live' ? sourceName : statusLabel}
-              </span>
-            </div>
-          </div>
-        ) : (
           <button
             type="button"
             onClick={onHome}
@@ -149,10 +135,8 @@ export default function Navbar({
               Perry Hub
             </span>
           </button>
-        )}
 
         {/* Desktop floating glass dock — scrolls with snap when space is tight */}
-        {!frameActive && (
           <div className="glass absolute left-1/2 top-1/2 hidden w-[min(35rem,calc(100vw-20rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border border-white/[0.09] shadow-[0_18px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)] md:block">
             <div
               className="no-scrollbar flex snap-x snap-mandatory scroll-px-2 items-center gap-0.5 overflow-x-auto overscroll-x-contain p-2"
@@ -200,20 +184,9 @@ export default function Navbar({
               })}
             </div>
           </div>
-        )}
 
         {/* Right */}
         <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
-          {frameActive && frameUrl && (
-            <button
-              type="button"
-              onClick={openInTab}
-              aria-label="Open source in a new tab"
-              className="press flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.05] text-white/75 hover:bg-white/[0.09] hover:text-white"
-            >
-              <Icon icon={ExternalLink} size="sm" />
-            </button>
-          )}
           {avatarButton}
         </div>
       </div>

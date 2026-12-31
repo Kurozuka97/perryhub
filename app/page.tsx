@@ -2,6 +2,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { MotionConfig } from 'framer-motion'
+import { LoaderCircle } from 'lucide-react'
 import Navbar from '@/components/Navbar'
 import HomeScreen from '@/components/HomeScreen'
 import MobileTabBar from '@/components/MobileTabBar'
@@ -48,6 +49,7 @@ export default function Home() {
   const [siteEditor, setSiteEditor] = useState<{ site: CustomSite | null } | null>(null)
   // iframeSrc is the fully-resolved URL set only after proxy/direct decision is made
   const [iframeSrc, setIframeSrc] = useState('')
+  const [frameRevision, setFrameRevision] = useState(0)
   const [frameUrl, setFrameUrl] = useState('')
   const [rawUrl, setRawUrl] = useState('')
   const [isDirect, setIsDirect] = useState(false)
@@ -102,16 +104,19 @@ export default function Home() {
   }, [authMode])
 
   const handleSelect = useCallback(
-    async (url: string, name: string) => {
+    async (url: string, name: string, recordVisit = true) => {
       if (!isPublicHttpUrl(url)) return
 
       // Cancel any ongoing proxy check
       proxyCheckControllerRef.current?.abort()
+      const controller = new AbortController()
+      proxyCheckControllerRef.current = controller
 
       // Reset — keep iframe hidden on about:blank while we decide proxy vs direct
       setRawUrl(url)
       setFrameUrl(url)
       setIframeSrc('about:blank')
+      setFrameRevision((revision) => revision + 1)
       setIsDirect(false)
       setSourceName(name)
       setSourceStatus('loading')
@@ -131,7 +136,7 @@ export default function Home() {
         const candidate = getValidSourceUrl(s)
         return candidate === url || candidate === normalizedUrl
       })
-      addRecent({
+      if (recordVisit) void addRecent({
         url,
         name,
         lang: matched?.lang || '',
@@ -149,8 +154,6 @@ export default function Home() {
 
       if (isHttps) {
         // Silent proxy pre-check — only reads headers, never shows anything to the user
-        const controller = new AbortController()
-        proxyCheckControllerRef.current = controller
         const timeoutId = window.setTimeout(() => controller.abort(), PRECHECK_TIMEOUT_MS)
         try {
           let errorCode = ''
@@ -180,12 +183,14 @@ export default function Home() {
           direct = true
         } finally {
           window.clearTimeout(timeoutId)
-          proxyCheckControllerRef.current = null
         }
       } else {
         // Non-https — always direct, skip pre-check entirely
         direct = true
       }
+
+      if (proxyCheckControllerRef.current !== controller) return
+      proxyCheckControllerRef.current = null
 
       // Set both together — iframe gets correct src on first render, no flash.
       // A pre-check failure with nothing to show keeps the frame parked at
@@ -206,7 +211,7 @@ export default function Home() {
     [addRecent, repos, settings.customSites],
   )
 
-  const handleHome = useCallback(() => {
+  const closeFrame = useCallback(() => {
     proxyCheckControllerRef.current?.abort()
     proxyCheckControllerRef.current = null
     setIframeSrc('')
@@ -216,8 +221,16 @@ export default function Home() {
     setSourceName('')
     setSourceStatus('idle')
     setEmbedIssue('')
-    setActiveTab(null)
   }, [])
+
+  const handleHome = useCallback(() => {
+    closeFrame()
+    setActiveTab(null)
+  }, [closeFrame])
+
+  const reloadFrame = () => {
+    void handleSelect(rawUrl || frameUrl, sourceName, false)
+  }
 
   const handleBookmark = useCallback((source: Source) => {
     toggleBookmark(source)
@@ -297,15 +310,15 @@ export default function Home() {
 
   const dismissIssue = useCallback(() => {
     if (!iframeSrc || iframeSrc === 'about:blank') {
-      // Nothing loaded behind the overlay — return to the home screen.
-      handleHome()
+      // Nothing loaded behind the overlay — return to the previous screen.
+      closeFrame()
       return
     }
     // Reveal whatever frame is behind it (client-side detection can
     // false-positive; one click restores the view).
     setEmbedIssue('')
     setSourceStatus('live')
-  }, [iframeSrc, handleHome])
+  }, [iframeSrc, closeFrame])
 
   const handleNavigate = useCallback(
     (destination: Destination) => {
@@ -419,6 +432,8 @@ export default function Home() {
           sourceStatus={sourceStatus}
           frameUrl={frameUrl}
           rawUrl={rawUrl}
+          onCloseFrame={closeFrame}
+          onReloadFrame={reloadFrame}
           authMode={authMode}
           perryId={perryId}
           avatar={settings.avatar}
@@ -428,13 +443,16 @@ export default function Home() {
 
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {frameUrl ? (
-            <div className="absolute inset-0">
+            <div className="absolute inset-0 top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] bg-black md:top-0 md:bottom-[env(safe-area-inset-bottom)]">
               <iframe
+                key={frameRevision}
                 ref={iframeRef}
                 src={iframeSrc}
                 title={sourceName ? `${sourceName} — embedded source` : 'Embedded source'}
                 onLoad={handleFrameLoad}
-                className={`w-full h-full ${embedIssue || iframeSrc === 'about:blank' ? 'pointer-events-none opacity-0' : ''}`}
+                aria-busy={sourceStatus === 'loading' || undefined}
+                tabIndex={sourceStatus === 'loading' || embedIssue ? -1 : 0}
+                className={`block h-full w-full ${sourceStatus === 'loading' || embedIssue ? 'pointer-events-none opacity-0' : ''}`}
                 // Proxied frames get an opaque origin (no allow-same-origin) so
                 // third-party scripts can never touch app storage or APIs.
                 // Direct frames keep same-origin so the target site's own
@@ -447,8 +465,14 @@ export default function Home() {
                 referrerPolicy="no-referrer-when-downgrade"
                 allowFullScreen
               />
+              {sourceStatus === 'loading' && (
+                <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center">
+                  <LoaderCircle aria-hidden="true" className="h-7 w-7 text-accent motion-safe:animate-spin" />
+                  <p className="max-w-full break-words text-sm font-medium text-white/75">Opening {sourceName || 'source'}…</p>
+                </div>
+              )}
               {embedIssue ? (
-                <div className="absolute inset-0 grid place-items-center p-5">
+                <div className="absolute inset-0 grid place-items-center-safe overflow-y-auto p-4">
                   <div
                     role="alert"
                     className="glass-panel animate-rise w-full max-w-md rounded-[28px] p-6 shadow-tv-lg"
@@ -474,18 +498,18 @@ export default function Home() {
                       </button>
                       <button
                         type="button"
-                        onClick={dismissIssue}
+                        onClick={reloadFrame}
                         className="btn-glass press px-5 text-[14px]"
                       >
-                        Dismiss
+                        Try again
                       </button>
                     </div>
                     <button
                       type="button"
-                      onClick={handleHome}
+                      onClick={iframeSrc === 'about:blank' ? closeFrame : dismissIssue}
                       className="press-sm mt-3 min-h-[44px] w-full text-[13px] font-medium text-white/45 hover:text-white"
                     >
-                      Back to home
+                      {iframeSrc === 'about:blank' ? 'Close viewer' : 'Show page anyway'}
                     </button>
                   </div>
                 </div>
