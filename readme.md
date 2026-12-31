@@ -26,6 +26,7 @@ npm run dev
 Open [localhost:3000](http://localhost:3000). Before submitting changes, run `npm run verify` for type checking, linting, and tests, then `npm run build` for a production build.
 
 - Source catalogues are configured in [`lib/types.ts`](lib/types.ts); IPTV playlists are configured in [`lib/iptv-sources.ts`](lib/iptv-sources.ts).
+- To enable **Watch preview** in Movies, set `NEXT_PUBLIC_MOVIE_PREVIEW_URL` before building to an authorized HTTPS `.mp4` or `.m3u8` URL. This URL is public in the browser; HLS hosts must allow cross-origin playback.
 - For an independent deployment, configure your Firebase project in [`lib/firebase.ts`](lib/firebase.ts), enable Email/Password and Anonymous sign-in, and deploy [`firestore.rules`](firestore.rules) separately from the web app.
 
 ## Credits

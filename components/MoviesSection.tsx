@@ -1,5 +1,19 @@
-import { ArrowUpRight, Film, Search } from 'lucide-react'
+'use client'
+
+import { useState } from 'react'
+import dynamic from 'next/dynamic'
+import { ArrowUpRight, Film, Play, Search } from 'lucide-react'
+import { isPublicHttpUrl } from '@/lib/net'
 import Icon from './Icon'
+
+const MoviePreview = dynamic(() => import('./MoviePreview'), {
+  loading: () => <p id="movie-preview" role="status" className="mt-3 text-sm text-white/65">Opening preview…</p>,
+})
+const previewUrl = process.env.NEXT_PUBLIC_MOVIE_PREVIEW_URL || ''
+const previewPath = previewUrl.startsWith('https://') && isPublicHttpUrl(previewUrl)
+  ? new URL(previewUrl).pathname.toLowerCase()
+  : ''
+const previewFormat = previewPath.endsWith('.m3u8') ? 'hls' : previewPath.endsWith('.mp4') ? 'mp4' : null
 
 const MOVIE_PROVIDERS = [
   { name: 'Plex', url: 'https://www.plex.tv/watch-free/', region: 'Multiple regions', offer: 'Free with ads', description: 'A rotating library of movies across genres.' },
@@ -14,9 +28,27 @@ const MOVIE_PROVIDERS = [
 ]
 
 export default function MoviesSection() {
+  const [showPreview, setShowPreview] = useState(false)
+
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <section aria-label="Movie providers" className="dock-content mx-auto w-full max-w-6xl px-4 pt-3 md:px-8">
+        {previewFormat && (
+          <div className="glass-row mb-3 rounded-[22px] p-4">
+            <h2 className="text-[15px] font-semibold text-white">Playback preview</h2>
+            <button
+              type="button"
+              className="btn-glass press-sm mt-2 min-h-[44px] px-4 text-sm"
+              aria-expanded={showPreview}
+              aria-controls={showPreview ? 'movie-preview' : undefined}
+              onClick={() => setShowPreview((open) => !open)}
+            >
+              <Icon icon={Play} size="sm" />
+              {showPreview ? 'Close preview' : 'Watch preview'}
+            </button>
+            {showPreview && <MoviePreview url={previewUrl} format={previewFormat} />}
+          </div>
+        )}
         <a
           href="https://www.justwatch.com/"
           target="_blank"
