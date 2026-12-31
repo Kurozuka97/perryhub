@@ -9,6 +9,7 @@
   --surface-2: #1c1c1f;
   --glass: rgba(28, 28, 30, 0.72);
   --glass-strong: rgba(16, 16, 18, 0.86);
+  --search-dock-solid: rgba(5, 5, 6, 0.94);
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   /* Icon tiles get a slightly stronger hairline so they stay defined on AMOLED. */
@@ -39,6 +40,7 @@
   --surface-2: #141416;
   --glass: rgba(22, 22, 24, 0.78);
   --glass-strong: rgba(8, 8, 10, 0.9);
+  --search-dock-solid: rgba(0, 0, 0, 0.94);
   --border: rgba(255, 255, 255, 0.1);
   --tile-border: rgba(255, 255, 255, 0.16);
 }
@@ -97,16 +99,40 @@ body {
   backdrop-filter: blur(28px) saturate(160%);
 }
 
+/* Sticky search dock. Keep this surface free of backdrop-filter and blur:
+   on iOS WebKit a composited/filtered sticky ancestor misplaces the native
+   text caret (it floats above the field) once the keyboard opens. A
+   near-solid fill reads the same on the dark canvas and stays stable. */
+.search-dock {
+  background: var(--search-dock-solid);
+}
+
 /* Search fields stay calm while focused: no accent border or inner outline,
-   just a slightly brighter surface and an accent-tinted search glyph. */
+   just a slightly brighter surface and an accent-tinted search glyph.
+   The field itself never uses backdrop-filter or a translucent placeholder
+   colour — both trigger iOS WebKit caret/placeholder layer bugs. */
 .search-shell {
+  /* Allow the pill to shrink below an input's intrinsic 20-char width so the
+     layout toggle / channel count beside it never clip on 320px phones. */
+  min-width: 0;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 .search-shell:focus-within {
   background: rgba(255, 255, 255, 0.1);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+}
+.search-shell input {
+  -webkit-appearance: none;
+  appearance: none;
+  caret-color: rgb(var(--accent-rgb));
+}
+.search-shell input::placeholder {
+  color: #6b6b70;
+  opacity: 1;
 }
 .search-shell input:focus,
 .search-shell input:focus-visible {

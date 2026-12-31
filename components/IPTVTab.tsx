@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Search, Star, X } from 'lucide-react'
 import { Channel } from '@/lib/types'
 import { useIPTV } from '@/hooks/useIPTV'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
+import { scheduleSearchCaretResync } from '@/lib/search-caret'
 import Icon from './Icon'
 import { ListRowSkeleton } from './Skeleton'
 import PullIndicator from './PullIndicator'
@@ -372,7 +373,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       {/* Filter bar */}
       <div className="shrink-0 space-y-2.5 border-b border-white/[0.06] px-4 pb-3 pt-1 md:px-8">
         <div className="flex items-center gap-2.5">
-          <div className="search-shell glass flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
+          <div className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
             <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
             <label htmlFor="iptv-search" className="sr-only">Search channels</label>
             <input
@@ -380,13 +381,14 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onFocus={(e) => scheduleSearchCaretResync(e.currentTarget)}
               placeholder="Search channels…"
               autoCapitalize="none"
               autoCorrect="off"
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="search"
-              className="min-w-0 flex-1 bg-transparent text-[#F5F5F7] outline-none placeholder:text-white/35"
+              className="min-w-0 flex-1 bg-transparent text-[#F5F5F7] outline-none"
               style={{ fontSize: 16 }}
             />
             {search && (

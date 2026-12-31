@@ -19,6 +19,7 @@ import {
   removeRecentSearch,
   saveRecentSearches,
 } from '@/lib/search-history'
+import { scheduleSearchCaretResync } from '@/lib/search-caret'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { useOnlineStatus } from '@/hooks/useOnline'
 import {
@@ -616,7 +617,7 @@ export default function HomeScreen({
 
       {/* Sticky search bar */}
       <div
-        className={`glass sticky top-0 z-30 border-b border-white/[0.07] transition-shadow duration-300 ${
+        className={`search-dock sticky top-0 z-30 border-b border-white/[0.07] transition-shadow duration-300 ${
           scrolled ? 'shadow-[0_16px_36px_rgba(0,0,0,0.45)]' : ''
         }`}
       >
@@ -631,13 +632,14 @@ export default function HomeScreen({
                 type="search"
                 value={query}
                 onChange={(e) => handleQueryChange(e.target.value)}
+                onFocus={(e) => scheduleSearchCaretResync(e.currentTarget)}
                 placeholder="Search sources, My Sites, bookmarks…"
                 autoCapitalize="none"
                 autoCorrect="off"
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="search"
-                className="min-w-0 flex-1 bg-transparent text-[15px] text-[#F5F5F7] outline-none placeholder:text-white/35"
+                className="min-w-0 flex-1 bg-transparent text-[15px] text-[#F5F5F7] outline-none"
                 style={{ fontSize: 16 }}
               />
               {query ? (

@@ -23,6 +23,7 @@ import {
 } from '@/lib/custom-sites'
 import { safeStorage } from '@/lib/storage'
 import { clearSourceHealthCache } from '@/lib/source-health'
+import { scheduleSearchCaretResync } from '@/lib/search-caret'
 import type { DetailOrigin } from './SourceDetailSheet'
 
 // IPTV (player, HLS, playlist code) is split into its own chunk and only
@@ -214,9 +215,15 @@ export default function LibraryScreen({
     retestTimer.current = window.setTimeout(() => setRetesting(false), 2200)
   }, [])
 
-  // Debounced search keeps typing responsive over 1k+ sources.
+  // Debounced search keeps typing responsive over 1k+ sources. Clearing the
+  // field applies immediately so the list never flashes an empty 0-result state.
   useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(searchInput.trim()), SEARCH_DEBOUNCE_MS)
+    const trimmed = searchInput.trim()
+    if (!trimmed) {
+      setSearch('')
+      return
+    }
+    const timer = window.setTimeout(() => setSearch(trimmed), SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
   }, [searchInput])
 
@@ -302,6 +309,11 @@ export default function LibraryScreen({
     [onSave],
   )
 
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value)
+    if (!value.trim()) setSearch('')
+  }
+
   const clearSearch = () => {
     setSearchInput('')
     setSearch('')
@@ -353,24 +365,25 @@ export default function LibraryScreen({
       <LibraryHeader title={sectionTitle} color={activeColor} count={headerCount} action={addSiteAction} />
 
       {/* Sticky search + layout toggle */}
-      <div className="glass sticky top-0 z-30 border-b border-white/[0.07]">
+      <div className="search-dock sticky top-0 z-30 border-b border-white/[0.07]">
         <div className="mx-auto w-full max-w-6xl px-4 py-2.5 md:px-8">
           <div className="flex items-center gap-2">
-            <div className="search-shell glass flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
+            <div className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
               <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
               <label htmlFor="library-search" className="sr-only">Search this section</label>
               <input
                 id="library-search"
                 type="search"
                 value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                onFocus={(e) => scheduleSearchCaretResync(e.currentTarget)}
                 placeholder={searchPlaceholder}
                 autoCapitalize="none"
                 autoCorrect="off"
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="search"
-                className="min-w-0 flex-1 bg-transparent text-[#F5F5F7] outline-none placeholder:text-white/35"
+                className="min-w-0 flex-1 bg-transparent text-[#F5F5F7] outline-none"
                 style={{ fontSize: 16 }}
               />
               {searchInput && (
@@ -388,7 +401,7 @@ export default function LibraryScreen({
             <div
               role="group"
               aria-label="Result layout"
-              className="glass flex shrink-0 items-center gap-0.5 rounded-full border border-white/[0.08] p-1"
+              className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/[0.08] bg-white/[0.06] p-1"
             >
               <button
                 type="button"
