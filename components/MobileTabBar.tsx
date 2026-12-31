@@ -2,26 +2,24 @@
 import { useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { House } from 'lucide-react'
-import { VaultTab } from '@/lib/types'
+import { Destination } from '@/lib/types'
 import Icon from './Icon'
 import TabGlyph from './TabGlyph'
 
 interface Props {
-  onHome: () => void
-  onOpenVaultTab: (tab: VaultTab) => void
+  activeKey: Destination
+  onNavigate: (destination: Destination) => void
 }
 
-type DockItem =
-  | { key: 'home'; label: string }
-  | { key: VaultTab; label: string; tab: VaultTab }
+type DockItem = { key: Destination; label: string }
 
 const DOCK_ITEMS: DockItem[] = [
   { key: 'home', label: 'Home' },
-  { key: 'manga', label: 'Manga', tab: 'manga' },
-  { key: 'anime', label: 'Anime', tab: 'anime' },
-  { key: 'alternative', label: 'Alt', tab: 'alternative' },
-  { key: 'iptv', label: 'Live', tab: 'iptv' },
-  { key: 'mysites', label: 'My Sites', tab: 'mysites' },
+  { key: 'manga', label: 'Manga' },
+  { key: 'anime', label: 'Anime' },
+  { key: 'alternative', label: 'Alt' },
+  { key: 'iptv', label: 'Live' },
+  { key: 'mysites', label: 'My Sites' },
 ]
 
 const DRAG_THRESHOLD_PX = 8
@@ -35,12 +33,12 @@ type DockGesture = {
 }
 
 /**
- * Floating phone dock shown on the home screen. Every destination stays
- * visible in one glass capsule. Press a tab and slide across the row — the
- * highlight travels with your finger and releasing opens that section.
- * Hidden while a source is embedded.
+ * Persistent floating phone dock. Every destination stays visible in one glass
+ * capsule across Home and the library sections. Press a tab and slide across
+ * the row — the highlight travels with your finger and releasing switches the
+ * page to that section. Hidden while a source is embedded.
  */
-export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
+export default function MobileTabBar({ activeKey, onNavigate }: Props) {
   const reduceMotion = useReducedMotion()
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -54,13 +52,13 @@ export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
     ? { duration: 0 }
     : { type: 'spring' as const, damping: 28, stiffness: 420 }
 
-  const highlightedIndex = previewIndex ?? 0
+  const activeIndex = DOCK_ITEMS.findIndex((item) => item.key === activeKey)
+  const highlightedIndex = previewIndex ?? activeIndex
 
   const openItem = (index: number) => {
     const item = DOCK_ITEMS[index]
     if (!item) return
-    if (item.key === 'home') onHome()
-    else onOpenVaultTab(item.tab)
+    onNavigate(item.key)
   }
 
   const indexAtPoint = (clientX: number) => {
@@ -163,6 +161,7 @@ export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
           >
             {DOCK_ITEMS.map((item, index) => {
               const isHome = item.key === 'home'
+              const active = activeKey === item.key
               const highlighted = highlightedIndex === index
               return (
                 <motion.button
@@ -174,7 +173,7 @@ export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
                   data-dock-index={index}
                   onClick={() => handleItemClick(index)}
                   aria-label={isHome ? undefined : `Open ${item.label}`}
-                  aria-current={isHome ? 'page' : undefined}
+                  aria-current={active ? 'page' : undefined}
                   whileTap={reduceMotion ? undefined : { scale: 0.94 }}
                   transition={tapTransition}
                   className={`press relative flex min-h-[60px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[20px] outline-offset-[-2px] transition-colors ${
@@ -193,10 +192,10 @@ export default function MobileTabBar({ onHome, onOpenVaultTab }: Props) {
                     />
                   )}
                   <span className={`relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
-                    {isHome ? (
+                    {item.key === 'home' ? (
                       <Icon icon={House} size="lg" fill="currentColor" />
                     ) : (
-                      <TabGlyph tab={item.tab} size={22} filled={highlighted} />
+                      <TabGlyph tab={item.key} size={22} filled={highlighted} />
                     )}
                   </span>
                   <span

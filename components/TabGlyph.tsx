@@ -1,8 +1,8 @@
 'use client'
 import { BookOpen, Bookmark, CirclePlay, Grid2x2Plus, Sparkles, Tv, type LucideIcon } from 'lucide-react'
-import type { VaultTab } from '@/lib/types'
+import type { LibraryTab } from '@/lib/types'
 
-const TAB_ICONS: Record<VaultTab, LucideIcon> = {
+const TAB_ICONS: Record<LibraryTab, LucideIcon> = {
   manga: BookOpen,
   anime: CirclePlay,
   alternative: Sparkles,
@@ -21,7 +21,7 @@ export default function TabGlyph({
   size = 20,
   filled = false,
 }: {
-  tab: VaultTab
+  tab: LibraryTab
   size?: number
   filled?: boolean
 }) {

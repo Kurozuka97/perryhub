@@ -6,7 +6,7 @@ const FOCUSABLE_SELECTOR =
 
 /**
  * Stack of open dialogs — only the topmost reacts to keyboard events, so
- * nested surfaces (e.g. the IPTV player inside the Vault) close one at a time.
+ * nested surfaces (e.g. the IPTV player inside the library) close one at a time.
  */
 const dialogStack: Array<symbol> = []
 

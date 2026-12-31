@@ -1,5 +1,5 @@
 'use client'
-import { Source, VaultTab } from '@/lib/types'
+import { Source, LibraryTab } from '@/lib/types'
 import { useState, useEffect, useRef, useCallback, memo } from 'react'
 import { checkSourceHealth, recheckSourceHealth, SourceHealthStatus } from '@/lib/source-health'
 import { getValidSourceUrl, cleanSourceName } from '@/lib/source-utils'
@@ -13,14 +13,14 @@ import SourceIcon from './SourceIcon'
 interface Props {
   source: Source
   index: number
-  /** Vault section; cards probe health on scroll. Bookmarks pass no tab. */
-  tab?: VaultTab
+  /** Library section; cards probe health on scroll. Bookmarks pass no tab. */
+  tab?: LibraryTab
   variant?: 'grid' | 'list'
   /** Opens the source detail sheet. */
-  onOpen: (source: Source, tab?: VaultTab) => void
+  onOpen: (source: Source, tab?: LibraryTab) => void
   onBookmark?: (source: Source) => void
   bookmarked?: boolean
-  /** Bumped by the Vault's “Re-test all” button to force visible cards to re-check. */
+  /** Bumped by the Library's “Re-test all” button to force visible cards to re-check. */
   healthEpoch?: number
 }
 
@@ -116,7 +116,7 @@ function HealthBadge({
   return (
     <div className="flex min-h-[24px] items-center gap-1.5">
       <HealthInfo status={status} checkedAt={checkedAt} compact={compact} />
-      {/* Grid cards are too narrow for the recheck control — the Vault's
+      {/* Grid cards are too narrow for the recheck control — the Library's
           “Re-test health” chip and the detail sheet handle rechecks there. */}
       {!compact && <HealthRecheck status={status} onRecheck={onRecheck} />}
     </div>

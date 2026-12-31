@@ -21,7 +21,7 @@ export default function IPTVPlayer({ url, name, onClose }: Props) {
   const status = useHlsVideo(url, videoRef)
 
   // Portaled to document.body so the fixed overlay is never affected by a
-  // transformed/animating ancestor (e.g. the Vault's slide transition).
+  // transformed/animating ancestor inside the app shell.
   useEffect(() => {
     setMounted(true)
   }, [])

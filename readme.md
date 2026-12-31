@@ -6,7 +6,7 @@ Perry Hub brings manga, anime, alternative sources, live IPTV and your saved web
 
 ## What's new in v3
 
-- **Living Room design:** Apple TV–inspired Home shelves, full-bleed source cards, frosted navigation, and a searchable Library (Vault). Pick Perry Blue, Tangerine or Lilac; AMOLED black is optional.
+- **Living Room design:** Apple TV–inspired Home shelves, full-bleed source cards, frosted navigation, and a searchable Library opened straight from the dock. Pick Perry Blue, Tangerine or Lilac; AMOLED black is optional.
 - **Profile pictures:** Open **Settings → Change profile icon** to choose from 12 presets (including Default) or upload a photo. Perry Hub crops the image to a square and resizes it to 192 × 192 on your device. The icon appears in Settings and the navbar, syncs for signed-in users, and is included in settings backups.
 - **More source artwork:** Package icons and recovered manifest artwork take priority over favicons. Sites without a usable image get a letter tile; the provider that returned arrow-shaped placeholders was removed.
 - **Security and reliability:** Upgraded to Next.js 16, React 19 and Firebase 13, tightened proxy and Firestore access, capped upstream downloads, and added a production dependency audit to CI.
@@ -27,7 +27,7 @@ Perry Hub is built mobile-first for iPhone (iOS Safari and installed home-screen
 
 ### Mobile navigation
 
-Phones get a floating glass dock with six destinations (Home, Manga, Anime, Alt, Live, My Sites) all kept in view. Press and slide across the dock to move the highlight between sections, then release to open it; a simple tap still works. It is hidden while a source is embedded. The same destinations appear in the desktop capsule. Library and Settings open full-screen on phones; picker controls use bottom sheets. Desktop uses a centered Settings dialog.
+Phones get a floating glass dock with six destinations (Home, Manga, Anime, Alt, Live, My Sites) all kept in view. Press and slide across the dock to move the highlight between sections, then release to switch the page to it; a simple tap still works. The dock is the main navigation: each destination renders as a normal page under the navbar, with no overlay to dismiss. It stays visible on every destination and is hidden only while a source is embedded. The same destinations appear in the desktop capsule, highlighting the active page. Settings opens full-screen on phones; picker controls use bottom sheets. Desktop uses a centered Settings dialog.
 
 ---
 
@@ -88,7 +88,7 @@ export const REPO_URLS: Record<Tab, string[]> = {
 Users can save their own websites (`customSites` in `UserSettings`), signed in or as a guest:
 
 - Stored in account settings (`{ merge: true }` writes), included in guest → account merges and JSON backup export/import; capped at 50 sites and deduplicated by normalized URL.
-- Shown as a **My Sites** tab in the Vault, a shelf on Home once sites exist, and in global + Vault search. Manage from Settings → My Sites.
+- Shown as the **My Sites** destination in the dock, a shelf on Home once sites exist, and in global + My Sites search. Manage from Settings → My Sites.
 - Add/edit dialog (`components/CustomSiteDialog.tsx` + `lib/custom-sites.ts`): URLs are auto-prefixed with `https://` and must be public `http(s)` links (private/LAN/non-http rejected), the name defaults to the hostname, an optional emoji glyph can be set, and an **18+** flag hides the site while "Show 18+ sources" is off.
 - The source detail sheet offers **Edit site** and a two-tap **Remove site**.
 - Custom hosts are not in the proxy allowlist (`HOST_NOT_ALLOWED`), so they fall back to a direct iframe; sites that refuse framing get the usual **Open in Tab** overlay.

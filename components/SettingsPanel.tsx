@@ -53,7 +53,7 @@ interface Props {
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<AuthResult>
   /** Called after the cache is wiped so the app can refetch fresh data. */
   onCacheCleared?: () => void | Promise<unknown>
-  /** Closes settings and opens the Vault on the “My Sites” tab. */
+  /** Closes settings and switches the page to the “My Sites” destination. */
   onOpenMySites: () => void
 }
 

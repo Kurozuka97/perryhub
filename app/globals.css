@@ -225,12 +225,12 @@ body {
 }
 .shelf > * { scroll-snap-align: start; flex: 0 0 auto; }
 
-/* Home scroll content clears the bottom tab bar on phones. */
-.home-content {
+/* Scroll content clears the floating phone dock; desktop needs normal padding. */
+.dock-content {
   padding-bottom: calc(7.75rem + env(safe-area-inset-bottom));
 }
 @media (min-width: 768px) {
-  .home-content {
+  .dock-content {
     padding-bottom: 3rem;
   }
 }

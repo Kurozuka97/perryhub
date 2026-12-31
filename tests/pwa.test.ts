@@ -10,7 +10,7 @@ import {
   isIosDevice,
   themeColorFor,
 } from '../lib/pwa.ts'
-import { VAULT_TABS } from '../lib/types.ts'
+import { LIBRARY_TABS } from '../lib/types.ts'
 
 test('themeColorFor matches AMOLED and Living Room accent backgrounds', () => {
   assert.equal(themeColorFor({}), DEFAULT_THEME_COLOR)
@@ -69,7 +69,7 @@ test('splash screens use unique URLs and valid media queries', () => {
   assert.ok(urls.size >= SPLASH_DEVICES.length)
 })
 
-test('manifest shortcuts deep-link to valid vault tabs', () => {
+test('manifest shortcuts deep-link to valid library destinations', () => {
   const ids = new Set<string>()
   for (const shortcut of MANIFEST_SHORTCUTS) {
     assert.ok(shortcut.id && shortcut.name && shortcut.short_name && shortcut.description)
@@ -77,7 +77,7 @@ test('manifest shortcuts deep-link to valid vault tabs', () => {
     ids.add(shortcut.id)
     const match = /^\/\?open=([a-z]+)$/.exec(shortcut.url)
     assert.ok(match, `unexpected shortcut url ${shortcut.url}`)
-    assert.ok((VAULT_TABS as string[]).includes(match[1]))
+    assert.ok((LIBRARY_TABS as string[]).includes(match[1]))
   }
 })
 

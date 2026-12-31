@@ -6,7 +6,7 @@ import {
   RecentSource,
   Source,
   Tab,
-  VaultTab,
+  LibraryTab,
   REPO_TABS,
   TAB_META,
 } from '@/lib/types'
@@ -41,8 +41,8 @@ import { ShelfCardSkeleton } from './Skeleton'
 import type { DetailOrigin } from './SourceDetailSheet'
 
 interface Props {
-  onOpenVault: () => void
-  onOpenVaultTab: (tab: VaultTab) => void
+  /** Switches the persistent dock / page to a library destination. */
+  onOpenTab: (tab: LibraryTab) => void
   mangaSources: Source[]
   animeSources: Source[]
   altSources: Source[]
@@ -186,7 +186,7 @@ function SectionHeader({
   )
 }
 
-function VaultStatusChip({ online }: { online: boolean }) {
+function ShelfStatusChip({ online }: { online: boolean }) {
   return (
     <span
       role="status"
@@ -201,7 +201,7 @@ function VaultStatusChip({ online }: { online: boolean }) {
           boxShadow: online ? '0 0 8px rgb(var(--accent-rgb) / 0.8)' : 'none',
         }}
       />
-      {online ? 'Vault online' : 'Vault offline'}
+      {online ? 'Library online' : 'Library offline'}
     </span>
   )
 }
@@ -355,8 +355,7 @@ function ShelfSkeleton() {
 }
 
 export default function HomeScreen({
-  onOpenVault,
-  onOpenVaultTab,
+  onOpenTab,
   mangaSources,
   animeSources,
   altSources,
@@ -474,7 +473,7 @@ export default function HomeScreen({
 
   const visibleSites = useMemo(() => visibleCustomSites(customSites, showNSFW), [customSites, showNSFW])
   const totalSources = mangaSources.length + animeSources.length + altSources.length
-  const vaultOnline = online && cloudStatus !== 'error'
+  const libraryOnline = online && cloudStatus !== 'error'
 
   const greeting = mounted ? greetingForHour() : 'Welcome back'
   const who = perryId ? perryId : authMode === 'guest' ? 'Guest' : null
@@ -606,7 +605,7 @@ export default function HomeScreen({
             ) : null}
           </div>
           <div className="pb-1">
-            <VaultStatusChip online={vaultOnline} />
+            <ShelfStatusChip online={libraryOnline} />
           </div>
         </div>
       </header>
@@ -652,7 +651,7 @@ export default function HomeScreen({
         </div>
       </div>
 
-      <div className="home-content mx-auto w-full max-w-6xl px-4 md:px-8">
+      <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
         {searching ? (
           /* ── Global search results ─────────────────────────────────────── */
           <div className="pt-4">
@@ -869,7 +868,7 @@ export default function HomeScreen({
             ) : (
               <button
                 type="button"
-                onClick={onOpenVault}
+                onClick={() => onOpenTab('manga')}
                 className="press glass-panel animate-rise relative mt-4 block w-full overflow-hidden rounded-[28px] p-6 text-left outline-offset-4 md:p-9"
               >
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -895,7 +894,7 @@ export default function HomeScreen({
                         : 'Browse manga, anime, novels and live TV from one clean shelf.'}
                   </p>
                   <span className="btn-primary press mt-5 min-h-[46px] px-5 text-[13.5px]">
-                    Open the Vault
+                    Browse manga
                     <Icon icon={ChevronRight} size="sm" />
                   </span>
                 </div>
@@ -936,7 +935,7 @@ export default function HomeScreen({
                   color={TAB_META.mysites.color}
                   title="My Sites"
                   count={visibleSites.length}
-                  action={{ label: 'See all', onClick: () => onOpenVaultTab('mysites') }}
+                  action={{ label: 'See all', onClick: () => onOpenTab('mysites') }}
                 />
                 <div className="shelf no-scrollbar">
                   {visibleSites.map((site, i) => {
@@ -960,7 +959,7 @@ export default function HomeScreen({
                 color={TAB_META.bookmarks.color}
                 title="Bookmarks"
                 count={bookmarks.length}
-                action={bookmarks.length > 0 ? { label: 'See all', onClick: () => onOpenVaultTab('bookmarks') } : undefined}
+                action={bookmarks.length > 0 ? { label: 'See all', onClick: () => onOpenTab('bookmarks') } : undefined}
               />
               {bookmarks.length > 0 ? (
                 <div className="shelf no-scrollbar">
@@ -1021,7 +1020,7 @@ export default function HomeScreen({
                       color={meta.color}
                       title={meta.label}
                       count={list.length}
-                      action={{ label: 'See all', onClick: () => onOpenVaultTab(tab) }}
+                      action={{ label: 'See all', onClick: () => onOpenTab(tab) }}
                     />
                     {loading && list.length === 0 ? (
                       <ShelfSkeleton />
@@ -1037,7 +1036,7 @@ export default function HomeScreen({
                         ))}
                         <button
                           type="button"
-                          onClick={() => onOpenVaultTab(tab)}
+                          onClick={() => onOpenTab(tab)}
                           aria-label={`See all ${meta.label} sources`}
                           className="press glass-panel tv-group flex aspect-[2/3] w-[132px] shrink-0 flex-col items-center justify-center gap-2.5 rounded-[18px] text-white/60 hover:text-white md:w-[156px]"
                         >

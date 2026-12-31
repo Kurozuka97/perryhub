@@ -100,13 +100,16 @@ export const TAB_META = {
   bookmarks: { label: 'Bookmarks', shortLabel: 'Saved', color: '#FFD60A' },
 } as const
 
-export type VaultTab = keyof typeof TAB_META
+export type LibraryTab = keyof typeof TAB_META
+
+/** Where the persistent dock / desktop capsule can take you. */
+export type Destination = 'home' | LibraryTab
 
 export const REPO_TABS: Tab[] = ['manga', 'anime', 'alternative']
 
-export const VAULT_TABS: VaultTab[] = ['manga', 'anime', 'alternative', 'mysites', 'iptv', 'bookmarks']
+export const LIBRARY_TABS: LibraryTab[] = ['manga', 'anime', 'alternative', 'mysites', 'iptv', 'bookmarks']
 
-export const QUICK_ACCESS_TABS: VaultTab[] = ['manga', 'anime', 'alternative', 'iptv']
+export const QUICK_ACCESS_TABS: LibraryTab[] = ['manga', 'anime', 'alternative', 'iptv']
 
 export const REPO_URLS: Record<Tab, string[]> = {
   manga: [

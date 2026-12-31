@@ -3,7 +3,7 @@ import { RotateCw } from 'lucide-react'
 import { PULL_THRESHOLD } from '@/hooks/usePullToRefresh'
 import Icon from './Icon'
 
-/** Visual indicator for the pull-to-refresh gesture (Home + Vault). */
+/** Visual indicator for the pull-to-refresh gesture (Home + Library). */
 export default function PullIndicator({ pull, refreshing }: { pull: number; refreshing: boolean }) {
   if (pull <= 0 && !refreshing) return null
   const ready = pull >= PULL_THRESHOLD

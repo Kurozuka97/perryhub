@@ -459,8 +459,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       {/* Channel list */}
       <div
         {...pull.handlers}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 md:px-8"
-        style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+        className="dock-content min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 md:px-8"
       >
         <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
 

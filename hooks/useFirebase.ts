@@ -363,7 +363,7 @@ export function useFirebase() {
   }, [])
 
   // Load settings for the active identity, with an instant local cache read
-  // so offline / flaky networks never flash an empty vault.
+  // so offline / flaky networks never flash an empty library.
   useEffect(() => {
     const path = settingsDocPath(authMode, user?.uid || '', perryId)
     if (!path) return

@@ -1,7 +1,7 @@
 'use client'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ChevronLeft, ExternalLink, House, UserRound } from 'lucide-react'
-import { VaultTab, TAB_META } from '@/lib/types'
+import { Destination } from '@/lib/types'
 import { isPublicHttpUrl } from '@/lib/net'
 import Icon from './Icon'
 import BrandMark from './BrandMark'
@@ -9,7 +9,8 @@ import TabGlyph from './TabGlyph'
 import UserAvatar from './UserAvatar'
 
 interface Props {
-  onOpenVaultTab: (tab: VaultTab) => void
+  /** Switches the main page to a dock destination. */
+  onNavigate: (destination: Destination) => void
   frameActive: boolean
   onHome: () => void
   sourceName: string
@@ -21,13 +22,11 @@ interface Props {
   /** Chosen profile icon (preset id or uploaded image), rendered in the avatar button. */
   avatar?: string | null
   onOpenSettings: () => void
-  /** Vault overlay state, used to highlight the active capsule item on desktop. */
-  activeVaultTab?: VaultTab | null
+  /** Current page destination, used to highlight the active capsule item. */
+  activeKey: Destination
 }
 
-type NavKey = 'home' | VaultTab
-
-const CAPSULE_ITEMS: { key: NavKey; label: string }[] = [
+const CAPSULE_ITEMS: { key: Destination; label: string }[] = [
   { key: 'home', label: 'Home' },
   { key: 'manga', label: 'Manga' },
   { key: 'anime', label: 'Anime' },
@@ -39,17 +38,9 @@ const CAPSULE_ITEMS: { key: NavKey; label: string }[] = [
 const mono = 'var(--font-mono), monospace'
 const capsuleEdgeMask = 'linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%)'
 
-function activeKeyFor(activeVaultTab?: VaultTab | null): NavKey | null {
-  if (!activeVaultTab) return 'home'
-  if (activeVaultTab === 'manga' || activeVaultTab === 'anime' || activeVaultTab === 'alternative' || activeVaultTab === 'iptv' || activeVaultTab === 'mysites') {
-    return activeVaultTab
-  }
-  return null
-}
-
 export default function Navbar({
-  onOpenVaultTab, frameActive, onHome, sourceName, sourceStatus,
-  frameUrl, rawUrl, authMode, perryId, avatar, onOpenSettings, activeVaultTab,
+  onNavigate, frameActive, onHome, sourceName, sourceStatus,
+  frameUrl, rawUrl, authMode, perryId, avatar, onOpenSettings, activeKey,
 }: Props) {
   const reduceMotion = useReducedMotion()
 
@@ -74,17 +65,13 @@ export default function Navbar({
     }
   }
 
-  const activeKey = activeKeyFor(activeVaultTab)
   const pillTransition = reduceMotion
     ? { duration: 0 }
     : { type: 'spring' as const, damping: 32, stiffness: 420 }
 
-  const handleCapsule = (key: NavKey) => {
-    if (key === 'home') {
-      onHome()
-      return
-    }
-    onOpenVaultTab(key)
+  const handleCapsule = (key: Destination) => {
+    if (key === 'home') onHome()
+    else onNavigate(key)
   }
 
   const hasCustomAvatar = (avatar || '').startsWith('preset:') || (avatar || '').startsWith('data:image/')

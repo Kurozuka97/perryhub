@@ -11,15 +11,15 @@ import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailS
 import CustomSiteDialog from '@/components/CustomSiteDialog'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
-import { CustomSite, Source, VAULT_TABS, VaultTab, normalizeAccentId } from '@/lib/types'
+import { CustomSite, Destination, LibraryTab, LIBRARY_TABS, Source, normalizeAccentId } from '@/lib/types'
 import { DEAD_CODES, DIRECT_FALLBACK_CODES } from '@/lib/proxy-codes'
 import { getValidSourceUrl } from '@/lib/source-utils'
 import { customSiteToSource, findCustomSiteByUrl } from '@/lib/custom-sites'
 import { isPublicHttpUrl } from '@/lib/net'
 import { themeColorFor } from '@/lib/pwa'
 
-// Heavy, always-mounted overlays are split out of the initial bundle.
-const VaultModal = dynamic(() => import('@/components/VaultModal'))
+// Heavy, lazily-mounted screens and overlays are split out of the initial bundle.
+const LibraryScreen = dynamic(() => import('@/components/LibraryScreen'))
 const SettingsPanel = dynamic(() => import('@/components/SettingsPanel'))
 
 const EMBED_UNSUPPORTED_CODE = 'UPSTREAM_EMBED_UNSUPPORTED'
@@ -38,10 +38,10 @@ export default function Home() {
   } = useFirebase()
   const { repos, loading, refresh } = useRepos()
 
-  const [vaultOpen, setVaultOpen] = useState(false)
+  /** Active library destination; `null` renders Home. */
+  const [activeTab, setActiveTab] = useState<LibraryTab | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [vaultInitialTab, setVaultInitialTab] = useState<VaultTab>('manga')
-  const pendingShortcutRef = useRef<VaultTab | null>(null)
+  const pendingShortcutRef = useRef<LibraryTab | null>(null)
   const [detail, setDetail] = useState<{ source: Source; origin?: DetailOrigin } | null>(null)
   /** My Sites add/edit dialog; `site: null` means adding a new site. */
   const [siteEditor, setSiteEditor] = useState<{ site: CustomSite | null } | null>(null)
@@ -68,16 +68,16 @@ export default function Home() {
     if (themeMeta) themeMeta.setAttribute('content', themeColorFor(settings))
   }, [settings])
 
-  // Home Screen shortcuts (`/?open=iptv` etc.) — remember the requested tab
-  // and open the Vault once the user is signed in. The URL parameter is only
-  // stripped once the shortcut is actually handled, so a reload on the
+  // Home Screen shortcuts (`/?open=iptv` etc.) — remember the requested
+  // destination and open it once the user is signed in. The URL parameter is
+  // only stripped once the shortcut is actually handled, so a reload on the
   // sign-in screen keeps the shortcut alive.
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
     const open = params.get('open')
-    if (!open || !(VAULT_TABS as readonly string[]).includes(open)) return
-    pendingShortcutRef.current = open as VaultTab
+    if (!open || !(LIBRARY_TABS as readonly string[]).includes(open)) return
+    pendingShortcutRef.current = open as LibraryTab
   }, [])
 
   useEffect(() => {
@@ -97,8 +97,7 @@ export default function Home() {
         )
       }
     }
-    setVaultInitialTab(tab)
-    setVaultOpen(true)
+    setActiveTab(tab)
   }, [authMode])
 
   const handleSelect = useCallback(
@@ -216,6 +215,7 @@ export default function Home() {
     setSourceName('')
     setSourceStatus('idle')
     setEmbedIssue('')
+    setActiveTab(null)
   }, [])
 
   const handleBookmark = useCallback((source: Source) => {
@@ -232,11 +232,10 @@ export default function Home() {
 
   const closeDetail = useCallback(() => setDetail(null), [])
 
-  // Opening embedded from the detail sheet (which may sit above the Vault)
-  // closes both overlays before the frame takes over.
+  // Opening embedded from the detail sheet closes the sheet before the frame
+  // takes over; the current destination stays underneath for when it closes.
   const handleOpenEmbedded = useCallback(
     (url: string, name: string) => {
-      setVaultOpen(false)
       setDetail(null)
       void handleSelect(url, name)
     },
@@ -307,9 +306,16 @@ export default function Home() {
     setSourceStatus('live')
   }, [iframeSrc, handleHome])
 
-  const handleOpenVaultTab = useCallback((tab: VaultTab) => {
-    setVaultInitialTab(tab)
-    setVaultOpen(true)
+  const handleNavigate = useCallback(
+    (destination: Destination) => {
+      if (destination === 'home') handleHome()
+      else setActiveTab(destination)
+    },
+    [handleHome],
+  )
+
+  const handleOpenTab = useCallback((tab: LibraryTab) => {
+    setActiveTab(tab)
   }, [])
 
   // ── My Sites (custom websites) ────────────────────────────────────────────
@@ -331,12 +337,9 @@ export default function Home() {
   )
   const handleOpenMySites = useCallback(() => {
     setSettingsOpen(false)
-    setVaultInitialTab('mysites')
-    setVaultOpen(true)
+    setActiveTab('mysites')
   }, [])
 
-  const openVault = useCallback(() => setVaultOpen(true), [])
-  const closeVault = useCallback(() => setVaultOpen(false), [])
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
 
@@ -408,7 +411,7 @@ export default function Home() {
     <MotionConfig reducedMotion="user">
       <div className="app-shell h-dvh flex flex-col overflow-hidden">
         <Navbar
-          onOpenVaultTab={handleOpenVaultTab}
+          onNavigate={handleNavigate}
           frameActive={!!frameUrl}
           onHome={handleHome}
           sourceName={sourceName}
@@ -419,6 +422,7 @@ export default function Home() {
           perryId={perryId}
           avatar={settings.avatar}
           onOpenSettings={openSettings}
+          activeKey={activeTab ?? 'home'}
         />
 
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -488,49 +492,49 @@ export default function Home() {
             </div>
           ) : (
             <>
-              <HomeScreen
-                onOpenVault={openVault}
-                onOpenVaultTab={handleOpenVaultTab}
-                mangaSources={repos.manga}
-                animeSources={repos.anime}
-                altSources={repos.alternative}
-                onSelect={handleSelect}
-                onOpenDetail={handleOpenDetail}
-                recents={settings.recents || []}
-                bookmarks={settings.bookmarks || []}
-                customSites={settings.customSites || []}
-                showNSFW={settings.showNSFW}
-                loading={loading}
-                onRefresh={refresh}
-                cloudStatus={status}
-                perryId={perryId}
-                authMode={authMode}
-                onSignIn={logout}
-                onClearRecents={handleClearRecents}
-              />
-              {/* Swipeable bottom dock — hidden while a source is embedded */}
-              <MobileTabBar onHome={handleHome} onOpenVaultTab={handleOpenVaultTab} />
+              {activeTab ? (
+                <LibraryScreen
+                  key={activeTab}
+                  tab={activeTab}
+                  repos={repos}
+                  loading={loading}
+                  settings={settings}
+                  onSave={saveSettings}
+                  onOpenDetail={handleOpenDetail}
+                  onBookmark={handleBookmark}
+                  isBookmarked={isBookmarked}
+                  onRefresh={refresh}
+                  onAddSite={openAddSite}
+                  authMode={authMode}
+                  perryId={perryId}
+                  uid={user?.uid || ''}
+                />
+              ) : (
+                <HomeScreen
+                  onOpenTab={handleOpenTab}
+                  mangaSources={repos.manga}
+                  animeSources={repos.anime}
+                  altSources={repos.alternative}
+                  onSelect={handleSelect}
+                  onOpenDetail={handleOpenDetail}
+                  recents={settings.recents || []}
+                  bookmarks={settings.bookmarks || []}
+                  customSites={settings.customSites || []}
+                  showNSFW={settings.showNSFW}
+                  loading={loading}
+                  onRefresh={refresh}
+                  cloudStatus={status}
+                  perryId={perryId}
+                  authMode={authMode}
+                  onSignIn={logout}
+                  onClearRecents={handleClearRecents}
+                />
+              )}
+              {/* Persistent slide-to-select dock — hidden while a source is embedded */}
+              <MobileTabBar activeKey={activeTab ?? 'home'} onNavigate={handleNavigate} />
             </>
           )}
         </main>
-
-        <VaultModal
-          open={vaultOpen}
-          onClose={closeVault}
-          initialTab={vaultInitialTab}
-          repos={repos}
-          loading={loading}
-          settings={settings}
-          onSave={saveSettings}
-          onOpenDetail={handleOpenDetail}
-          onBookmark={handleBookmark}
-          isBookmarked={isBookmarked}
-          onRefresh={refresh}
-          onAddSite={openAddSite}
-          authMode={authMode}
-          perryId={perryId}
-          uid={user?.uid || ''}
-        />
 
         <SettingsPanel
           open={settingsOpen}

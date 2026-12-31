@@ -318,7 +318,7 @@ function DialogContent({ site, existing, onClose, onSave }: Props) {
 
 /**
  * Add / edit dialog for “My Sites”. Portaled to <body> so it layers above the
- * Vault (z-100) and the detail sheet (z-150).
+ * app shell and the detail sheet (z-150).
  */
 export default function CustomSiteDialog(props: Props) {
   const [mounted, setMounted] = useState(false)

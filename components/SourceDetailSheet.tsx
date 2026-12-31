@@ -480,7 +480,7 @@ function SheetContent({
 
 /**
  * Source detail bottom sheet (mobile) / centered dialog (desktop).
- * Portaled to <body> so it layers above the Vault overlay (z-100) at z-150.
+ * Portaled to <body> so it layers above the app shell and dock at z-150.
  */
 export default function SourceDetailSheet(props: Props) {
   const [mounted, setMounted] = useState(false)
