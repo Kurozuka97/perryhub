@@ -46,9 +46,8 @@ export function useLandscapeHeader(page: string | null, embedded: boolean) {
         setCollapsed(false)
       }
     } else if (top >= SCROLL_THRESHOLD && tracker.travel >= SCROLL_THRESHOLD) {
-      const main = event.currentTarget
-      const headerHeight = (main.querySelector<HTMLElement>('.section-heading')?.offsetHeight ?? 0)
-        + (main.parentElement?.querySelector<HTMLElement>('.main-navbar')?.offsetHeight ?? 0)
+      const heading = event.currentTarget.querySelector<HTMLElement>('.section-heading')
+      const headerHeight = heading?.offsetHeight ?? 0
       // Leave enough scroll range for the larger viewport. Otherwise the
       // browser can jump back up and immediately show the header again.
       if (max - top >= headerHeight + 16) {

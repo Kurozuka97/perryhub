@@ -384,12 +384,13 @@ body {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
   }
-  [data-landscape-header="collapsed"]:not(:has(.main-navbar :focus-visible, .section-heading :focus-visible)) > .main-navbar,
-  [data-landscape-header="collapsed"]:not(:has(.main-navbar :focus-visible, .section-heading :focus-visible)) .section-heading {
+  [data-landscape-header="collapsed"] .main-nav-brand:not(:focus-visible),
+  [data-landscape-header="collapsed"] .main-nav-settings:not(:has(:focus-visible)),
+  [data-landscape-header="collapsed"] .section-heading:not(:has(:focus-visible)) {
     display: none;
   }
-  [data-landscape-header="collapsed"]:not(:has(.main-navbar :focus-visible, .section-heading :focus-visible)) > .landscape-content {
-    padding-top: env(safe-area-inset-top);
+  [data-landscape-header="collapsed"] .main-nav-row {
+    min-height: 0;
   }
 }
 

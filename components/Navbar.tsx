@@ -188,7 +188,7 @@ export default function Navbar({
 
         {mobileDock}
         {/* Right */}
-        <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+        <div className="main-nav-settings flex shrink-0 items-center gap-1.5 md:gap-2">
           {avatarButton}
         </div>
       </div>
