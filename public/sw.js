@@ -1,5 +1,5 @@
 /* Perry Hub service worker — offline app shell + static asset cache. */
-const VERSION = 'perryhub-v3.1.25'
+const VERSION = 'perryhub-v3.1.26'
 const STATIC_CACHE = `${VERSION}-static`
 const SHELL_CACHE = `${VERSION}-shell`
 const OFFLINE_URL = '/offline.html'

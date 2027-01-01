@@ -153,7 +153,7 @@ export default function AuthScreen({ onGuest, onLogin, onRegister, pendingGuestD
         {/* Brand bug */}
         <div className="flex flex-col items-center px-2 pb-7 pt-4 text-center">
           <BrandMark size={88} />
-          <h1 className="mt-5 text-[34px] font-semibold leading-none tracking-[-0.035em] text-[#F5F5F7]">
+          <h1 className="mt-5 text-[34px] font-semibold leading-[1.2] tracking-[0.01em] text-[#F5F5F7] [word-spacing:0.08em]">
             Perry Hub
           </h1>
           <p className="mt-2.5 text-[14px] font-medium text-white/50">{subtitle}</p>
