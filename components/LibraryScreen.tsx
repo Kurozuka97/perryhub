@@ -429,6 +429,7 @@ export default function LibraryScreen({
 
       <div
         ref={scrollRef}
+        data-library-scroller
         {...pull.handlers}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >

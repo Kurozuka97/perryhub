@@ -642,6 +642,7 @@ export default function HomeScreen({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
+        data-library-scroller
         {...pull.handlers}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >

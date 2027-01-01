@@ -12,6 +12,7 @@ import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailS
 import CustomSiteDialog from '@/components/CustomSiteDialog'
 import { useFirebase } from '@/hooks/useFirebase'
 import { useRepos } from '@/hooks/useRepos'
+import { useLandscapeHeader } from '@/hooks/useLandscapeHeader'
 import { CustomSite, Destination, LibraryTab, LIBRARY_TABS, Source } from '@/lib/types'
 import { applyAccent } from '@/lib/accent'
 import { DEAD_CODES, DIRECT_FALLBACK_CODES } from '@/lib/proxy-codes'
@@ -58,6 +59,7 @@ export default function Home() {
   const [embedIssue, setEmbedIssue] = useState('')
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const proxyCheckControllerRef = useRef<AbortController | null>(null)
+  const landscapeHeader = useLandscapeHeader(activeTab, !!frameUrl)
 
   // Theme: CSS variables are read from <html> so portaled surfaces (detail
   // sheet, pickers, IPTV player) inherit the accent and AMOLED background.
@@ -423,7 +425,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="app-shell h-dvh relative flex flex-col overflow-hidden">
+      <div className="app-shell h-dvh relative flex flex-col overflow-hidden" data-landscape-header={!frameUrl && landscapeHeader.collapsed ? 'collapsed' : undefined}>
         <Navbar
           onNavigate={handleNavigate}
           frameActive={!!frameUrl}
@@ -442,7 +444,7 @@ export default function Home() {
           mobileDock={<MobileTabBar activeKey={activeTab ?? 'home'} onNavigate={handleNavigate} />}
         />
 
-        <main className={`relative flex min-h-0 flex-1 flex-col overflow-hidden${frameUrl ? '' : ' landscape-content'}`}>
+        <main onScrollCapture={landscapeHeader.onScroll} className={`relative flex min-h-0 flex-1 flex-col overflow-hidden${frameUrl ? '' : ' landscape-content'}`}>
           {frameUrl ? (
             <div className="embedded-viewport absolute inset-0 top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] bg-black md:top-0 md:bottom-[env(safe-area-inset-bottom)]">
               <iframe

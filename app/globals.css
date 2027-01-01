@@ -347,10 +347,6 @@ body {
   .touch-dock-item { min-height: 44px; flex-direction: row; gap: 2px; }
   .touch-dock-item svg { width: 16px; height: 16px; }
 
-  .landscape-content {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-  }
   .dock-content { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
   .sw-update-pill { bottom: max(18px, calc(env(safe-area-inset-bottom) + 16px)); }
 
@@ -380,6 +376,21 @@ body {
   .touch-dock-item svg { display: none; }
   .iptv-with-preview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .iptv-channel-list { padding-inline: 8px; }
+}
+
+@media (orientation: landscape) and (max-height: 540px),
+  (orientation: landscape) and (pointer: coarse) {
+  .landscape-content {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  [data-landscape-header="collapsed"]:not(:has(.main-navbar :focus-visible, .section-heading :focus-visible)) > .main-navbar,
+  [data-landscape-header="collapsed"]:not(:has(.main-navbar :focus-visible, .section-heading :focus-visible)) .section-heading {
+    display: none;
+  }
+  [data-landscape-header="collapsed"]:not(:has(.main-navbar :focus-visible, .section-heading :focus-visible)) > .landscape-content {
+    padding-top: env(safe-area-inset-top);
+  }
 }
 
 /* Brand channel-bug mark — tinted by the active accent. */

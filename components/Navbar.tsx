@@ -117,7 +117,7 @@ export default function Navbar({
   return (
     <nav
       aria-label="Main"
-      className="z-50 shrink-0"
+      className="main-navbar z-50 shrink-0"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
         paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
