@@ -294,6 +294,94 @@ body {
   }
 }
 
+.touch-dock {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 767px) {
+  .iptv-filters {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    padding-block: 4px;
+  }
+  .iptv-filters > div {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .iptv-filters > div:first-child { flex-basis: 100%; }
+}
+
+@media (min-width: 540px) and (max-width: 767px),
+  (orientation: landscape) and (max-height: 540px) {
+  .iptv-with-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .iptv-filters { grid-column: 1 / -1; }
+  .iptv-preview-pane { min-height: 0; overflow-y: auto; padding: 8px 0 8px 16px; }
+  .iptv-mini-player { display: block; }
+  .iptv-mini-video { width: 100%; height: clamp(80px, 29dvh, 150px); max-height: none; }
+  .iptv-channel-list { min-width: 0; }
+}
+
+/* Short landscape screens have room across, but not for stacked toolbars. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .main-nav-row { min-height: 50px; padding-inline: 0; }
+  .main-nav-brand > span:last-child, .main-nav-row .desktop-dock { display: none; }
+  .main-nav-brand { padding-inline: 6px; }
+
+  .main-nav-row .touch-dock {
+    position: static;
+    display: block;
+    min-width: 0;
+    flex: 1 1 auto;
+    /* The main navbar already handles safe areas in this layout. */
+    padding: 0;
+  }
+  .touch-dock nav { max-width: 650px; }
+  .touch-dock-row { gap: 2px; padding: 0 4px; }
+  .touch-dock-item { min-height: 44px; flex-direction: row; gap: 2px; }
+  .touch-dock-item svg { width: 16px; height: 16px; }
+
+  .landscape-content {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .dock-content { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .sw-update-pill { bottom: max(18px, calc(env(safe-area-inset-bottom) + 16px)); }
+
+  .section-heading { padding-block: 4px; }
+  .section-heading p { display: none; }
+  .section-heading h1 { margin-top: 0; font-size: 26px; }
+  .section-heading button { margin-top: 0; min-height: 44px; }
+  .home-heading-title { display: flex; align-items: center; gap: 0.75rem; }
+  .search-dock > div { padding-block: 4px; }
+
+  .embedded-toolbar { order: -1; border-top: 0; border-bottom: 1px solid rgb(255 255 255 / 0.1); }
+  .embedded-toolbar > div { padding-top: max(0.25rem, env(safe-area-inset-top)); padding-bottom: 0.25rem; }
+  .embedded-viewport { top: 0; bottom: env(safe-area-inset-bottom); }
+
+  .iptv-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 8px;
+    padding-block: 4px;
+  }
+  .iptv-filters > div { min-width: 0; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 640px) {
+  .main-nav-row .main-nav-brand { display: none; }
+  .touch-dock-item svg { display: none; }
+  .iptv-with-preview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .iptv-channel-list { padding-inline: 8px; }
+}
+
 /* Brand channel-bug mark — tinted by the active accent. */
 .brand-mark {
   position: relative;

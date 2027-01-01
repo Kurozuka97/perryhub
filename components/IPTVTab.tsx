@@ -390,7 +390,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={`iptv-layout flex min-h-0 flex-1 flex-col${activeChannel && !expanded ? ' iptv-with-preview' : ''}`}>
       {expanded && activeChannel && (
         <IPTVPlayer
           url={activeChannel.url}
@@ -400,7 +400,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       )}
 
       {/* Filter bar */}
-      <div className="shrink-0 space-y-2.5 border-b border-white/[0.06] px-4 pb-3 pt-1 md:px-8">
+      <div className="iptv-filters flex shrink-0 flex-col gap-2.5 border-b border-white/[0.06] px-4 pb-3 pt-1 md:px-8">
         <div className="flex items-center gap-2.5">
           <div className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
             <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
@@ -482,7 +482,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
 
       {/* Floating PiP mini player — keeps playing while the list scrolls */}
       {activeChannel && !expanded && (
-        <div className="shrink-0 px-4 pt-3 md:px-8">
+        <div className="iptv-preview-pane shrink-0 px-4 pt-3 md:px-8">
           <MiniPlayer
             channel={activeChannel}
             onExpand={() => setExpanded(true)}
@@ -494,7 +494,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
       {/* Channel list */}
       <div
         {...pull.handlers}
-        className="dock-content min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 md:px-8"
+        className="iptv-channel-list dock-content min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 md:px-8"
       >
         <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
 

@@ -137,12 +137,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-40 md:hidden"
-      style={{
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-        paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
-      }}
+      className="touch-dock pointer-events-none absolute inset-x-0 bottom-0 z-40 md:hidden"
     >
       <nav aria-label="Primary" className="pointer-events-auto relative mx-auto max-w-[540px]">
         <div
@@ -151,7 +146,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
         />
         <div className="glass-strong overflow-hidden rounded-[26px] border border-white/[0.12] shadow-[0_18px_44px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.10)]">
           <div
-            className="flex touch-none select-none items-stretch gap-1 px-1.5 py-1.5"
+            className="touch-dock-row flex touch-none select-none items-stretch gap-1 px-1.5 py-1.5"
             style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -176,7 +171,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
                   aria-current={active ? 'page' : undefined}
                   whileTap={reduceMotion ? undefined : { scale: 0.94 }}
                   transition={tapTransition}
-                  className={`press relative flex min-h-[60px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[20px] outline-offset-[-2px] transition-colors ${
+                  className={`touch-dock-item press relative flex min-h-[60px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[20px] outline-offset-[-2px] transition-colors ${
                     highlighted ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/85'
                   }`}
                 >

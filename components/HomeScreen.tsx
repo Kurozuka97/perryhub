@@ -559,7 +559,7 @@ export default function HomeScreen({
   return (
     <div className="app-shell flex h-full min-h-0 flex-1 flex-col">
       {/* Greeting header */}
-      <header className="relative overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
+      <header className="section-heading relative overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
           <div
             className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"
@@ -571,7 +571,7 @@ export default function HomeScreen({
           />
         </div>
         <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3">
-          <div className="min-w-0">
+          <div className="home-heading-title min-w-0">
             <p className="text-[13px] font-medium text-white/45">
               {greeting}{who ? `, ${who}` : ''}
             </p>

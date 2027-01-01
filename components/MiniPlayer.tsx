@@ -30,10 +30,10 @@ export default function MiniPlayer({ channel, onExpand, onClose }: Props) {
     <div
       role="region"
       aria-label={`Mini player: ${channel.name}`}
-      className="glass-panel animate-rise overflow-hidden rounded-[22px] shadow-tv md:flex"
+      className="iptv-mini-player glass-panel animate-rise overflow-hidden rounded-[22px] shadow-tv md:flex"
     >
       {/* Video */}
-      <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-black md:aspect-auto md:h-36 md:w-64">
+      <div className="iptv-mini-video relative aspect-video max-h-[22dvh] w-full shrink-0 overflow-hidden bg-black md:aspect-auto md:h-36 md:w-64">
         <video
           ref={videoRef}
           className="absolute inset-0 h-full w-full"

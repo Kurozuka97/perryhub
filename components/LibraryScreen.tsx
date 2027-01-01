@@ -65,7 +65,7 @@ const VIEW_KEY = 'perry-vault-view'
 
 const mono = 'var(--font-mono), monospace'
 
-const GRID_CLASS = 'grid grid-cols-3 gap-x-2.5 gap-y-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7'
+const GRID_CLASS = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-x-2.5 gap-y-5'
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: 'default', label: 'Default' },
@@ -140,7 +140,7 @@ function LibraryHeader({
   action?: React.ReactNode
 }) {
   return (
-    <header className="relative shrink-0 overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
+    <header className="section-heading relative shrink-0 overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div
           className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"

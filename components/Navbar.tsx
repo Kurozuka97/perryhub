@@ -26,6 +26,7 @@ interface Props {
   onOpenSettings: () => void
   /** Current page destination, used to highlight the active capsule item. */
   activeKey: Destination
+  mobileDock: React.ReactNode
 }
 
 const CAPSULE_ITEMS: { key: Destination; label: string }[] = [
@@ -41,7 +42,7 @@ const capsuleEdgeMask = 'linear-gradient(to right, transparent 0, #000 8px, #000
 
 export default function Navbar({
   onNavigate, frameActive, onHome, sourceName, sourceStatus,
-  frameUrl, rawUrl, onCloseFrame, onReloadFrame, authMode, perryId, avatar, onOpenSettings, activeKey,
+  frameUrl, rawUrl, onCloseFrame, onReloadFrame, authMode, perryId, avatar, onOpenSettings, activeKey, mobileDock,
 }: Props) {
   const reduceMotion = useReducedMotion()
 
@@ -85,7 +86,7 @@ export default function Navbar({
     const loading = sourceStatus === 'loading'
     const control = 'press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/75 hover:bg-white/10 hover:text-white disabled:opacity-40'
     return (
-      <nav aria-label="Embedded browser" className="order-last z-50 shrink-0 border-t border-white/10 bg-[#111114] md:order-first md:border-b md:border-t-0">
+      <nav aria-label="Embedded browser" className="embedded-toolbar order-last z-50 shrink-0 border-t border-white/10 bg-[#111114] md:order-first md:border-b md:border-t-0">
         <div
           className="mx-auto flex max-w-4xl items-center gap-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] md:pt-[max(0.375rem,env(safe-area-inset-top))] md:pb-1.5"
         >
@@ -116,19 +117,19 @@ export default function Navbar({
   return (
     <nav
       aria-label="Main"
-      className="relative z-50 shrink-0"
+      className="z-50 shrink-0"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
         paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
         paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
       }}
     >
-      <div className="mx-auto flex min-h-[56px] w-full max-w-7xl items-center justify-between gap-2 px-1 md:min-h-[68px] md:px-5">
+      <div className="main-nav-row mx-auto flex min-h-[56px] w-full max-w-7xl items-center justify-between gap-2 px-1 md:min-h-[68px] md:px-5">
           <button
             type="button"
             onClick={onHome}
             aria-label="Go to home screen"
-            className="press flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-full pr-2"
+            className="main-nav-brand press flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-full pr-2"
           >
             <BrandMark size={30} />
             <span className="text-[18px] font-semibold leading-none tracking-[-0.02em] text-[#F5F5F7]">
@@ -137,7 +138,7 @@ export default function Navbar({
           </button>
 
         {/* Desktop floating glass dock — scrolls with snap when space is tight */}
-          <div className="glass absolute left-1/2 top-1/2 hidden w-[min(35rem,calc(100vw-20rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border border-white/[0.09] shadow-[0_18px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)] md:block">
+          <div className="desktop-dock glass mx-auto hidden min-w-0 flex-[0_1_35rem] overflow-hidden rounded-full border border-white/[0.09] shadow-[0_18px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)] md:block">
             <div
               className="no-scrollbar flex snap-x snap-mandatory scroll-px-2 items-center gap-0.5 overflow-x-auto overscroll-x-contain p-2"
               style={{
@@ -155,7 +156,7 @@ export default function Navbar({
                     type="button"
                     onClick={() => handleCapsule(key)}
                     aria-current={active ? 'page' : undefined}
-                    className={`press-sm relative flex min-h-[40px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[13px] font-medium outline-offset-2 transition-colors lg:px-3.5 ${
+                    className={`press-sm relative flex min-h-[44px] flex-1 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[13px] font-medium outline-offset-2 transition-colors lg:px-3.5 ${
                       active ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/90'
                     }`}
                   >
@@ -185,6 +186,7 @@ export default function Navbar({
             </div>
           </div>
 
+        {mobileDock}
         {/* Right */}
         <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
           {avatarButton}

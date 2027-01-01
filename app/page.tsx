@@ -423,7 +423,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="app-shell h-dvh flex flex-col overflow-hidden">
+      <div className="app-shell h-dvh relative flex flex-col overflow-hidden">
         <Navbar
           onNavigate={handleNavigate}
           frameActive={!!frameUrl}
@@ -439,11 +439,12 @@ export default function Home() {
           avatar={settings.avatar}
           onOpenSettings={openSettings}
           activeKey={activeTab ?? 'home'}
+          mobileDock={<MobileTabBar activeKey={activeTab ?? 'home'} onNavigate={handleNavigate} />}
         />
 
-        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <main className={`relative flex min-h-0 flex-1 flex-col overflow-hidden${frameUrl ? '' : ' landscape-content'}`}>
           {frameUrl ? (
-            <div className="absolute inset-0 top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] bg-black md:top-0 md:bottom-[env(safe-area-inset-bottom)]">
+            <div className="embedded-viewport absolute inset-0 top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] bg-black md:top-0 md:bottom-[env(safe-area-inset-bottom)]">
               <iframe
                 key={frameRevision}
                 ref={iframeRef}
@@ -556,8 +557,6 @@ export default function Home() {
                   onClearRecents={handleClearRecents}
                 />
               )}
-              {/* Persistent slide-to-select dock — hidden while a source is embedded */}
-              <MobileTabBar activeKey={activeTab ?? 'home'} onNavigate={handleNavigate} />
             </>
           )}
         </main>
