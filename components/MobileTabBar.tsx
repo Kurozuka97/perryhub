@@ -167,7 +167,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
         aria-current={active ? 'page' : undefined}
         whileTap={reduceMotion ? undefined : { scale: 0.94 }}
         transition={tapTransition}
-        className={`touch-dock-item press relative flex min-h-[56px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[18px] outline-offset-[-2px] transition-colors ${
+        className={`touch-dock-item press relative flex min-h-[56px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[22px] outline-offset-[-2px] transition-colors ${
           highlighted ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/85'
         }`}
       >
@@ -176,7 +176,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
             aria-hidden="true"
             layoutId="mobile-dock-active-pill"
             transition={pillTransition}
-            className="absolute inset-0 rounded-[18px] border border-accent/35"
+            className="absolute inset-0 rounded-[22px] border border-accent/35"
             style={{
               background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.10))',
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 22px rgb(var(--accent-rgb) / 0.18)',
@@ -206,14 +206,10 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
       className="touch-dock pointer-events-none absolute inset-x-0 bottom-0 z-40 md:hidden"
     >
       <nav aria-label="Primary" className="touch-dock-nav pointer-events-auto relative mx-auto max-w-[540px]">
-        <div
-          aria-hidden="true"
-          className="absolute -inset-x-1 -top-2 bottom-1 -z-10 rounded-[32px] bg-black/55 blur-xl"
-        />
         <div className="touch-dock-shell relative">
           <div aria-hidden="true" className="touch-dock-surface" />
           <div
-            className="touch-dock-row relative flex touch-none select-none items-stretch px-0.5 py-1"
+            className="touch-dock-row relative flex touch-none select-none items-stretch"
             style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}

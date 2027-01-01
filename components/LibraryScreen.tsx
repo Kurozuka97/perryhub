@@ -9,7 +9,19 @@ import {
   LibraryTab,
   TAB_META,
 } from '@/lib/types'
-import { Bookmark, Grid2x2Plus, LayoutGrid, List, Plus, RefreshCw, Search, X, type LucideIcon } from 'lucide-react'
+import {
+  Bookmark,
+  ChevronDown,
+  Grid2x2Plus,
+  LayoutGrid,
+  List,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import SourceCard from './SourceCard'
 import PullIndicator from './PullIndicator'
 import Icon from './Icon'
@@ -198,6 +210,7 @@ export default function LibraryScreen({
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [healthEpoch, setHealthEpoch] = useState(0)
   const [retesting, setRetesting] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const retestTimer = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -206,6 +219,10 @@ export default function LibraryScreen({
       if (retestTimer.current) window.clearTimeout(retestTimer.current)
     }
   }, [])
+
+  useEffect(() => {
+    setFiltersOpen(false)
+  }, [tab])
 
   const handleRetestAll = useCallback(() => {
     clearSourceHealthCache()
@@ -244,6 +261,9 @@ export default function LibraryScreen({
   }, [tab, search, sort, prefLang, showNSFW])
 
   const isSearching = search.length > 0
+  useEffect(() => {
+    if (isSearching) setFiltersOpen(false)
+  }, [isSearching])
   const pullEnabled = !isSearching && tab !== 'iptv'
   const pull = usePullToRefresh(onRefresh, pullEnabled)
 
@@ -252,9 +272,16 @@ export default function LibraryScreen({
     const data = repos[tab as Tab] || []
     // 'all' is the sentinel for "no language filter" — a repo entry whose
     // lang is literally "all" (multi-language source) must not collide with it.
-    return Array.from(
-      new Set(data.map((s) => s.lang).filter((lang): lang is string => Boolean(lang) && lang.toLowerCase() !== 'all')),
-    ).sort()
+    // Language codes are displayed uppercase, so merge casings (pt-BR vs
+    // pt-br) instead of showing two identical chips.
+    const byCode = new Map<string, string>()
+    for (const source of data) {
+      const lang = source.lang
+      if (!lang || lang.toLowerCase() === 'all') continue
+      const code = lang.toLowerCase()
+      if (!byCode.has(code)) byCode.set(code, lang)
+    }
+    return Array.from(byCode.values()).sort((a, b) => a.localeCompare(b))
   }, [repos, tab])
 
   const filtered = useMemo(() => {
@@ -268,7 +295,11 @@ export default function LibraryScreen({
 
     let result = data.filter((s) => {
       const matchSearch = fuzzyMatch(s.name, search) || fuzzyMatch(getValidSourceUrl(s) || '', search)
-      const matchLang = tab === 'bookmarks' || tab === 'mysites' || prefLang === 'all' || s.lang === prefLang
+      const matchLang =
+        tab === 'bookmarks' ||
+        tab === 'mysites' ||
+        prefLang === 'all' ||
+        (s.lang || '').toLowerCase() === prefLang.toLowerCase()
       const matchNSFW = showNSFW || !s.nsfw
       return matchSearch && matchLang && matchNSFW
     })
@@ -328,6 +359,12 @@ export default function LibraryScreen({
   const sitesFull = customSites.length >= MAX_CUSTOM_SITES
   const headerCount = tab === 'iptv' ? undefined : isSearching ? filtered.length : counts[tab]
   const searchPlaceholder = `Search ${sectionTitle}…`
+  const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? 'Default'
+  const showsLanguageFilter = !showsBookmarksTab && !showsMysitesTab && langs.length > 0
+  const languageLabel = prefLang === 'all' ? 'All languages' : prefLang.toUpperCase()
+  const filterSummary = showsLanguageFilter ? `${sortLabel} · ${languageLabel}` : sortLabel
+  const activeFilterCount =
+    (sort !== 'default' ? 1 : 0) + (showsLanguageFilter && prefLang !== 'all' ? 1 : 0)
 
   const addSiteAction = showsMysitesTab ? (
     <button
@@ -436,46 +473,148 @@ export default function LibraryScreen({
         <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
 
         <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
-        {/* Filter capsules — sort + language */}
+        {/* Tap-to-expand filter bar: sort, language and health stay collapsed
+            behind one summary so results start right below search. */}
         {!isSearching && (
-          <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 pb-2.5 pt-3 md:mx-0 md:px-0">
-            {SORT_OPTIONS.map((opt) => (
-              <Chip key={opt.value} active={sort === opt.value} onClick={() => setSort(opt.value)}>
-                {opt.value === 'default' ? 'Sort · ' : ''}{opt.label}
-              </Chip>
-            ))}
+          <div className="mt-3 max-w-[720px]">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls="library-filters-panel"
+              className="library-filter-trigger press-sm flex min-h-[56px] w-full items-center gap-3 rounded-[22px] border border-white/[0.08] bg-white/[0.04] px-3.5 text-left transition-colors"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] border border-accent/20 bg-accent/15 text-accent">
+                <Icon icon={SlidersHorizontal} size="sm" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#F5F5F7]">
+                  Sort &amp; filters
+                  {activeFilterCount > 0 && (
+                    <span className="rounded-full bg-accent/20 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-accent">
+                      {activeFilterCount} active
+                    </span>
+                  )}
+                </span>
+                <span className="mt-0.5 block truncate text-[11.5px] text-white/45">{filterSummary}</span>
+              </span>
+              {retesting && (
+                <Icon icon={RefreshCw} size="xs" className="animate-spin-slow text-accent" />
+              )}
+              <span
+                aria-hidden="true"
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/50 transition-transform ${
+                  filtersOpen ? 'rotate-180 text-accent' : ''
+                }`}
+              >
+                <Icon icon={ChevronDown} size="sm" />
+              </span>
+            </button>
 
-            {!showsBookmarksTab && !showsMysitesTab && (
-              <>
-                <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-white/[0.08]" />
-                <button
-                  type="button"
-                  onClick={handleRetestAll}
-                  disabled={retesting}
-                  className="btn-glass press-sm min-h-[44px] shrink-0 px-4 text-[12.5px] text-accent disabled:opacity-60"
-                >
-                  <Icon icon={RefreshCw} size="xs" className={retesting ? 'animate-spin-slow' : undefined} />
-                  {retesting ? 'Re-testing…' : 'Re-test health'}
-                </button>
-              </>
-            )}
+            {filtersOpen && (
+              <div
+                id="library-filters-panel"
+                className="library-filter-panel mt-2 rounded-[22px] border border-white/[0.08] bg-white/[0.035] p-4"
+              >
+                <div className="space-y-4">
+                  <section aria-labelledby="library-sort-label">
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <p
+                        id="library-sort-label"
+                        className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40"
+                      >
+                        Sort by
+                      </p>
+                      <span className="text-[11px] text-white/35">{sortLabel}</span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-labelledby="library-sort-label"
+                      className="library-sort-grid rounded-[16px] border border-white/[0.06] bg-black/25 p-1"
+                    >
+                      {SORT_OPTIONS.map((opt) => {
+                        const active = sort === opt.value
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setSort(opt.value)}
+                            aria-pressed={active}
+                            className={`press-sm flex min-h-[44px] items-center justify-center rounded-[12px] px-2 text-[12.5px] font-medium transition-colors ${
+                              active
+                                ? 'bg-accent font-semibold'
+                                : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
+                            }`}
+                            style={active ? { color: 'var(--accent-ink)' } : undefined}
+                          >
+                            {opt.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
 
-            {!showsBookmarksTab && langs.length > 0 && (
-              <>
-                <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-white/[0.08]" />
-                <Chip active={prefLang === 'all'} onClick={() => onSave({ prefLang: 'all' })}>
-                  All langs
-                </Chip>
-                {langs.map((lang) => (
-                  <Chip
-                    key={lang}
-                    active={prefLang === lang}
-                    onClick={() => onSave({ prefLang: prefLang === lang ? 'all' : lang })}
-                  >
-                    {lang.toUpperCase()}
-                  </Chip>
-                ))}
-              </>
+                  {!showsBookmarksTab && !showsMysitesTab && (
+                    <button
+                      type="button"
+                      onClick={handleRetestAll}
+                      disabled={retesting}
+                      className="press-sm flex min-h-[56px] w-full items-center gap-3 rounded-[16px] border border-accent/20 bg-accent/[0.07] px-3.5 text-left disabled:opacity-60"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-accent/15 text-accent">
+                        <Icon
+                          icon={RefreshCw}
+                          size="sm"
+                          className={retesting ? 'animate-spin-slow' : undefined}
+                        />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[12.5px] font-semibold text-accent">
+                          {retesting ? 'Re-testing health…' : 'Re-test source health'}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-white/40">
+                          {retesting ? 'Checking all sources now' : 'Refresh status for every source'}
+                        </span>
+                      </span>
+                    </button>
+                  )}
+
+                  {showsLanguageFilter && (
+                    <section aria-labelledby="library-lang-label">
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <p
+                          id="library-lang-label"
+                          className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40"
+                        >
+                          Language
+                        </p>
+                        <span className="text-[11px] text-white/35">{languageLabel}</span>
+                      </div>
+                      <div
+                        role="group"
+                        aria-labelledby="library-lang-label"
+                        className="library-lang-list flex flex-wrap gap-1.5"
+                      >
+                        <Chip active={prefLang === 'all'} onClick={() => onSave({ prefLang: 'all' })}>
+                          All languages
+                        </Chip>
+                        {langs.map((lang) => {
+                          const active = prefLang.toLowerCase() === lang.toLowerCase()
+                          return (
+                            <Chip
+                              key={lang}
+                              active={active}
+                              onClick={() => onSave({ prefLang: active ? 'all' : lang })}
+                            >
+                              {lang.toUpperCase()}
+                            </Chip>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -528,7 +667,7 @@ export default function LibraryScreen({
                   isSearching
                     ? `Nothing matched “${search}”. Try another spelling or clear the search.`
                     : prefLang !== 'all'
-                      ? 'No sources match this language filter. Switch to All langs.'
+                      ? 'No sources match this language filter. Switch to All languages.'
                       : 'Try a different search or sort.'
                 }
               />
