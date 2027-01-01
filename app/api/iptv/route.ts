@@ -10,7 +10,9 @@ export const dynamic = 'force-dynamic'
 const CACHE_TTL_MS = 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 12_000
 const MAX_PLAYLIST_BYTES = 16 * 1024 * 1024
-const MAX_CHANNELS = 20_000
+const MAX_CHANNELS_PER_PLAYLIST = 20_000
+const MAX_CHANNELS = 25_000
+const CHANNELS_PER_CHUNK = 500
 
 let cached: { data: Channel[]; expiresAt: number } | null = null
 let inFlight: Promise<Channel[]> | null = null
@@ -23,7 +25,7 @@ async function loadChannels(): Promise<Channel[]> {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return parseM3U(await readUpstreamText(res, MAX_PLAYLIST_BYTES), source.label).slice(0, MAX_CHANNELS)
+      return parseM3U(await readUpstreamText(res, MAX_PLAYLIST_BYTES), source.label).slice(0, MAX_CHANNELS_PER_PLAYLIST)
     }),
   )
 
@@ -72,8 +74,25 @@ export async function GET() {
     )
   }
 
-  return NextResponse.json(cached.data, {
+  // Keep the JSON-array contract for existing clients while streaming catalogs
+  // that would exceed Vercel's buffered response size limit.
+  const { data } = cached
+  const encoder = new TextEncoder()
+  let offset = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const batch = data.slice(offset, offset + CHANNELS_PER_CHUNK)
+      const prefix = offset === 0 ? '[' : ','
+      offset += batch.length
+      const done = offset === data.length
+      const entries = batch.map((channel) => JSON.stringify(channel)).join(',')
+      controller.enqueue(encoder.encode(prefix + entries + (done ? ']' : '')))
+      if (done) controller.close()
+    },
+  })
+  return new Response(body, {
     headers: {
+      'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
     },
   })
