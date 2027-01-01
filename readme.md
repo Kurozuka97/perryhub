@@ -25,7 +25,8 @@ npm run dev
 Open [localhost:3000](http://localhost:3000). Before submitting changes, run `npm run verify` for type checking, linting, and tests, then `npm run build` for a production build.
 
 - Source catalogues are configured in [`lib/types.ts`](lib/types.ts); IPTV playlists are configured in [`lib/iptv-sources.ts`](lib/iptv-sources.ts).
-- For an independent deployment, configure your Firebase project in [`lib/firebase.ts`](lib/firebase.ts), enable Email/Password and Anonymous sign-in, and deploy [`firestore.rules`](firestore.rules) separately from the web app.
+- Set `NEXT_PUBLIC_FIREBASE_API_KEY` in `.env.local` for local development and in Vercel's environment settings before deploying. Use the Firebase web key for the project configured in [`lib/firebase.ts`](lib/firebase.ts). Set it for Production and also for Preview if you use preview deployments. The web key is visible to browsers; restrict it to the Firebase APIs the app needs.
+- For an independent deployment, update the Firebase project identifiers in [`lib/firebase.ts`](lib/firebase.ts), enable Email/Password and Anonymous sign-in, and deploy [`firestore.rules`](firestore.rules) separately from the web app.
 
 ## Credits
 

@@ -8,8 +8,15 @@ import {
   Firestore,
 } from 'firebase/firestore'
 
+// Firebase web keys are public in the browser bundle. Configure the key per
+// deployment so it can be rotated without committing it to the repository.
+const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim()
+if (!apiKey) {
+  throw new Error('NEXT_PUBLIC_FIREBASE_API_KEY is required to initialize Firebase.')
+}
+
 const firebaseConfig = {
-  apiKey: "AIzaSyAkjGZH-0QvvxvKb4zsEWnyTU0ocjM0Mgk",
+  apiKey,
   authDomain: "perry-hub.firebaseapp.com",
   projectId: "perry-hub",
   storageBucket: "perry-hub.firebasestorage.app",
