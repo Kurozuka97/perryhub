@@ -132,7 +132,7 @@ export default function Navbar({
             className="main-nav-brand press flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-full pr-2"
           >
             <BrandMark size={30} />
-            <span className="text-[18px] font-semibold leading-none tracking-[-0.02em] text-[#F5F5F7]">
+            <span className="whitespace-nowrap text-[18px] font-semibold leading-[1.2] tracking-[0.01em] text-[#F5F5F7] [word-spacing:0.08em]">
               Perry Hub
             </span>
           </button>
