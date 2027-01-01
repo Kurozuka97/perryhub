@@ -353,6 +353,7 @@ export default function LibraryScreen({
   const shown = filtered.slice(0, limit)
   const showsBookmarksTab = tab === 'bookmarks'
   const showsMysitesTab = tab === 'mysites'
+  const showsSourceHealth = !showsBookmarksTab && !showsMysitesTab
   const activeColor = TAB_META[tab].color
   const sectionTitle = tab === 'bookmarks' ? 'Bookmarks' : tab === 'iptv' ? 'Live TV' : TAB_META[tab].label
   const listOrigin: DetailOrigin = showsBookmarksTab ? 'bookmarks' : showsMysitesTab ? 'mysites' : (tab as Tab)
@@ -517,67 +518,47 @@ export default function LibraryScreen({
                 className="library-filter-panel mt-2 rounded-[22px] border border-white/[0.08] bg-white/[0.035] p-4"
               >
                 <div className="space-y-4">
-                  <section aria-labelledby="library-sort-label">
-                    <div className="mb-2 flex items-center justify-between gap-3">
-                      <p
-                        id="library-sort-label"
-                        className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40"
+                  <div className={`grid items-end gap-2.5 ${showsSourceHealth ? 'grid-cols-2' : ''}`}>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="library-sort"
+                        className="mb-2 block px-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/55"
                       >
                         Sort by
-                      </p>
-                      <span className="text-[11px] text-white/35">{sortLabel}</span>
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="library-sort"
+                          value={sort}
+                          onChange={(event) => setSort(event.target.value as SortOption)}
+                          className="min-h-[44px] w-full cursor-pointer appearance-none rounded-full border border-white/[0.12] bg-[var(--surface-2)] py-1 pl-3 pr-8 text-[13px] font-medium text-white"
+                        >
+                          {SORT_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>{option.label}</option>
+                          ))}
+                        </select>
+                        <Icon icon={ChevronDown} size="sm" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/55" />
+                      </div>
                     </div>
-                    <div
-                      role="group"
-                      aria-labelledby="library-sort-label"
-                      className="library-sort-grid rounded-[16px] border border-white/[0.06] bg-black/25 p-1"
-                    >
-                      {SORT_OPTIONS.map((opt) => {
-                        const active = sort === opt.value
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setSort(opt.value)}
-                            aria-pressed={active}
-                            className={`press-sm flex min-h-[44px] items-center justify-center rounded-[12px] px-2 text-[12.5px] font-medium transition-colors ${
-                              active
-                                ? 'bg-accent font-semibold'
-                                : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
-                            }`}
-                            style={active ? { color: 'var(--accent-ink)' } : undefined}
-                          >
-                            {opt.label}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </section>
 
-                  {!showsBookmarksTab && !showsMysitesTab && (
-                    <button
-                      type="button"
-                      onClick={handleRetestAll}
-                      disabled={retesting}
-                      className="press-sm flex min-h-[56px] w-full items-center gap-3 rounded-[16px] border border-accent/20 bg-accent/[0.07] px-3.5 text-left disabled:opacity-60"
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-accent/15 text-accent">
-                        <Icon
-                          icon={RefreshCw}
-                          size="sm"
-                          className={retesting ? 'animate-spin-slow' : undefined}
-                        />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[12.5px] font-semibold text-accent">
-                          {retesting ? 'Re-testing health…' : 'Re-test source health'}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-white/40">
-                          {retesting ? 'Checking all sources now' : 'Refresh status for every source'}
-                        </span>
-                      </span>
-                    </button>
-                  )}
+                    {showsSourceHealth && (
+                      <div className="min-w-0">
+                        <p className="mb-2 px-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/55">
+                          Source health
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleRetestAll}
+                          disabled={retesting}
+                          aria-label={retesting ? 'Re-testing source health' : 'Re-test source health'}
+                          className="press-sm flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2 py-1 text-[12px] font-semibold text-accent disabled:opacity-60"
+                        >
+                          <Icon icon={RefreshCw} size="sm" className={retesting ? 'animate-spin-slow' : undefined} />
+                          {retesting ? 'Re-testing…' : 'Re-test health'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
                   {showsLanguageFilter && (
                     <section aria-labelledby="library-lang-label">

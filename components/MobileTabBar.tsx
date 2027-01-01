@@ -167,23 +167,23 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
         aria-current={active ? 'page' : undefined}
         whileTap={reduceMotion ? undefined : { scale: 0.94 }}
         transition={tapTransition}
-        className={`touch-dock-item press relative flex min-h-[56px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[22px] outline-offset-[-2px] transition-colors ${
+        className={`touch-dock-item press relative flex min-h-[56px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-full outline-offset-[-2px] transition-colors ${
           highlighted ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/85'
         }`}
       >
         {highlighted && (
           <motion.span
             aria-hidden="true"
-            layoutId="mobile-dock-active-pill"
+            layoutId="mobile-dock-selection"
             transition={pillTransition}
-            className="absolute inset-0 rounded-[22px] border border-accent/35"
+            className="touch-dock-selection absolute rounded-full border border-accent/35"
             style={{
               background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.10))',
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 22px rgb(var(--accent-rgb) / 0.18)',
             }}
           />
         )}
-        <span className={`relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
+        <span className={`touch-dock-glyph relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
           {item.key === 'home' ? (
             <Icon icon={House} size="lg" fill="currentColor" />
           ) : (

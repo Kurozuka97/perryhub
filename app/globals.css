@@ -334,12 +334,8 @@ body {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
-/* Portrait dock: a floating glass capsule whose top edge curves around a
-   raised Search button. The mask is a tight 30px semicircle at top centre so
-   it closes just above the button's bottom edge (no see-through sliver under
-   the button). Row padding is 6px and the active pill uses a concentric 22px
-   radius inside the 28px capsule, so end tabs never poke past the dock
-   corners. */
+/* The floating capsule cradles Search; selection circles sit behind the
+   glyphs so the dock's ends stay clear even on the first and last tabs. */
 .touch-dock-shell {
   position: relative;
   padding-top: 1.25rem;
@@ -351,7 +347,7 @@ body {
   top: 1.25rem;
   bottom: 0;
   pointer-events: none;
-  border-radius: 1.75rem;
+  border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: var(--glass-strong);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
@@ -366,9 +362,19 @@ body {
   min-height: 68px;
   padding: 6px;
 }
+.touch-dock-selection {
+  inset: 3px 0 auto;
+  width: 36px;
+  height: 36px;
+  margin-inline: auto;
+}
+.touch-dock-glyph {
+  display: grid;
+  place-items: center;
+  height: 36px;
+}
 .touch-dock-gap {
-  flex: 0 0 76px;
-  width: 76px;
+  flex: 0 0 60px;
 }
 .touch-dock-fab {
   left: 50%;
@@ -430,8 +436,8 @@ body {
   .touch-dock-fab { display: none; }
   .touch-dock-row { min-height: 44px; gap: 2px; padding: 0 4px; }
   .touch-dock-item { min-height: 44px; flex-direction: row; gap: 2px; }
-  .touch-dock-item,
-  .touch-dock-item > span { border-radius: 14px; }
+  .touch-dock-selection { inset: 0; width: auto; height: auto; margin: 0; }
+  .touch-dock-glyph { height: auto; }
   .touch-dock-item svg { width: 16px; height: 16px; }
 
   .dock-content { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
@@ -640,7 +646,7 @@ iframe { border: none; }
 
 /* 320px-class portrait phones keep six 44px tap targets by trading the raised
    Search shortcut for a flat capsule (the pinned search bar is right above). */
-@media (max-width: 350px) and (orientation: portrait) {
+@media (max-width: 351px) and (orientation: portrait) {
   .touch-dock-shell { padding-top: 0; }
   .touch-dock-surface {
     top: 0;
@@ -652,23 +658,11 @@ iframe { border: none; }
   .touch-dock-fab { display: none; }
 }
 
-/* Library filters: one compact summary bar expands into sort, language and
-   health controls instead of a clipped horizontal chip strip. */
-.library-sort-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-}
 .library-lang-list {
   max-height: 204px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 2px;
-}
-@media (max-width: 350px) {
-  .library-sort-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Short landscape: the Home hero collapses to a slim horizontal banner and the
