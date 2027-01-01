@@ -635,6 +635,15 @@ iframe { border: none; }
   animation: rise 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes startup-signal {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+.startup-signal {
+  stroke-dasharray: 100;
+  animation: startup-signal 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }

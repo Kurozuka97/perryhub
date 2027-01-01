@@ -1,13 +1,13 @@
 'use client'
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
-import { MotionConfig } from 'framer-motion'
+import { AnimatePresence, MotionConfig } from 'framer-motion'
 import { LoaderCircle } from 'lucide-react'
 import Navbar from '@/components/Navbar'
 import HomeScreen from '@/components/HomeScreen'
 import MobileTabBar from '@/components/MobileTabBar'
 import AuthScreen from '@/components/AuthScreen'
-import BrandMark from '@/components/BrandMark'
+import StartupSplash from '@/components/StartupSplash'
 import SourceDetailSheet, { type DetailOrigin } from '@/components/SourceDetailSheet'
 import CustomSiteDialog from '@/components/CustomSiteDialog'
 import { useFirebase } from '@/hooks/useFirebase'
@@ -386,37 +386,6 @@ export default function Home() {
     [repos],
   )
 
-  if (authMode === 'loading') {
-    return (
-      <div className="app-shell h-dvh fixed inset-0 flex flex-col items-center justify-center gap-4 overflow-hidden">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div
-            className="aurora-blob absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full blur-[110px]"
-            style={{ background: 'rgb(var(--accent-rgb) / 0.24)' }}
-          />
-        </div>
-        <div className="relative flex flex-col items-center gap-4">
-          <BrandMark size={64} />
-          <p className="flex items-center gap-2 text-[13px] font-medium text-white/50">
-            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-            Preparing your shelf
-          </p>
-        </div>
-      </div>
-    )
-  }
-
-  if (authMode === 'auth') {
-    return (
-      <AuthScreen
-        onGuest={continueAsGuest}
-        onLogin={login}
-        onRegister={register}
-        pendingGuestData={guestDataPending}
-      />
-    )
-  }
-
   const detailUrl = detail ? getValidSourceUrl(detail.source) || '' : ''
   const detailRecent = detail ? (settings.recents || []).find((entry) => entry.url === detailUrl) : undefined
   const detailSite = detail?.origin === 'mysites'
@@ -425,7 +394,21 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="app-shell h-dvh relative flex flex-col overflow-hidden" data-landscape-header={!frameUrl && landscapeHeader.collapsed ? 'collapsed' : undefined}>
+      <AnimatePresence>
+        {authMode === 'loading' && <StartupSplash key="startup" />}
+      </AnimatePresence>
+      {authMode === 'auth' && (
+        <AuthScreen
+          onGuest={continueAsGuest}
+          onLogin={login}
+          onRegister={register}
+          pendingGuestData={guestDataPending}
+        />
+      )}
+      {authMode !== 'loading' && authMode !== 'auth' && <div
+        className="app-shell h-dvh relative flex flex-col overflow-hidden"
+        data-landscape-header={!frameUrl && landscapeHeader.collapsed ? 'collapsed' : undefined}
+      >
         <Navbar
           onNavigate={handleNavigate}
           frameActive={!!frameUrl}
@@ -607,7 +590,7 @@ export default function Home() {
             }}
           />
         )}
-      </div>
+      </div>}
     </MotionConfig>
   )
 }
