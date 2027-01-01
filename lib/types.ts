@@ -136,6 +136,7 @@ export const REPO_URLS: Record<Tab, string[]> = {
     'https://raw.githubusercontent.com/Swakshan/mangayomi-swak-extensions/refs/heads/main/index.json',
     'https://raw.githubusercontent.com/Schnitzel5/sugoi-modules/refs/heads/main/index.json',
     'https://raw.githubusercontent.com/gato404/kegareta-sauces/refs/heads/main/index.json',
+    'https://raw.githubusercontent.com/Mallyd11/mangayomi-anime-extensions/main/index.json',
   ],
   anime: [
     'https://raw.githubusercontent.com/Kurozuka97/Anime-Repo/refs/heads/main/Anime.json',
@@ -144,11 +145,13 @@ export const REPO_URLS: Record<Tab, string[]> = {
     'https://raw.githubusercontent.com/Swakshan/mangayomi-swak-extensions/refs/heads/main/anime_index.json',
     'https://raw.githubusercontent.com/Schnitzel5/sugoi-modules/refs/heads/main/anime_index.json',
     'https://raw.githubusercontent.com/gato404/kegareta-sauces/refs/heads/main/anime_index.json',
+    'https://raw.githubusercontent.com/Mallyd11/mangayomi-anime-extensions/main/anime_index.json',
   ],
   alternative: [
     'https://raw.githubusercontent.com/Kurozuka97/Anime-Repo/refs/heads/main/Alternative.json',
     'https://raw.githubusercontent.com/Swakshan/mangayomi-swak-extensions/refs/heads/main/novel_index.json',
     'https://raw.githubusercontent.com/Schnitzel5/sugoi-modules/refs/heads/main/novel_index.json',
+    'https://raw.githubusercontent.com/Mallyd11/mangayomi-anime-extensions/main/novel_index.json',
   ],
 }
 
