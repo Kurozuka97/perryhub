@@ -167,7 +167,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
         aria-current={active ? 'page' : undefined}
         whileTap={reduceMotion ? undefined : { scale: 0.94 }}
         transition={tapTransition}
-        className={`touch-dock-item press relative flex min-h-[56px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-full outline-offset-[-2px] transition-colors ${
+        className={`touch-dock-item press relative flex min-h-[56px] min-w-0 flex-1 basis-0 flex-col items-center justify-center rounded-full outline-offset-[-2px] transition-colors ${
           highlighted ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/85'
         }`}
       >
@@ -183,7 +183,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
             }}
           />
         )}
-        <span className={`touch-dock-glyph relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
+        <span className={`relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
           {item.key === 'home' ? (
             <Icon icon={House} size="lg" fill="currentColor" />
           ) : (

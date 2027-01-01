@@ -334,8 +334,8 @@ body {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
-/* The floating capsule cradles Search; selection circles sit behind the
-   glyphs so the dock's ends stay clear even on the first and last tabs. */
+/* The floating capsule cradles Search and the selection circle wraps the
+   icon and label without reaching the dock's outer edge. */
 .touch-dock-shell {
   position: relative;
   padding-top: 1.25rem;
@@ -363,16 +363,17 @@ body {
   padding: 6px;
 }
 .touch-dock-selection {
-  inset: 3px 0 auto;
-  width: 36px;
-  height: 36px;
-  margin-inline: auto;
+  inset: 0;
+  inset-inline: calc(50% - 24px);
+  width: 48px;
+  height: 48px;
+  margin: auto;
 }
-.touch-dock-glyph {
-  display: grid;
-  place-items: center;
-  height: 36px;
+.touch-dock-item {
+  gap: 2px;
+  padding-bottom: 4px;
 }
+.touch-dock-item svg { width: 20px; height: 20px; }
 .touch-dock-gap {
   flex: 0 0 60px;
 }
@@ -385,20 +386,6 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.18);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-}
-
-@media (max-width: 767px) {
-  .iptv-filters {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 5px 8px;
-    padding-block: 4px;
-  }
-  .iptv-filters > div {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .iptv-filters > div:first-child { flex-basis: 100%; }
 }
 
 @media (min-width: 540px) and (max-width: 767px),
@@ -435,9 +422,8 @@ body {
   .touch-dock-gap,
   .touch-dock-fab { display: none; }
   .touch-dock-row { min-height: 44px; gap: 2px; padding: 0 4px; }
-  .touch-dock-item { min-height: 44px; flex-direction: row; gap: 2px; }
+  .touch-dock-item { min-height: 44px; flex-direction: row; padding-bottom: 0; }
   .touch-dock-selection { inset: 0; width: auto; height: auto; margin: 0; }
-  .touch-dock-glyph { height: auto; }
   .touch-dock-item svg { width: 16px; height: 16px; }
 
   .dock-content { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
@@ -456,14 +442,18 @@ body {
 
   .iptv-filters {
     display: grid;
-    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
     gap: 8px;
     padding-block: 4px;
   }
-  .iptv-filters > div { min-width: 0; }
+  .iptv-refine,
+  .iptv-filters > :only-child { grid-column: 1 / -1; }
 }
 
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 540px) {
+  .iptv-filters { grid-template-columns: minmax(0, 1fr); }
+}
 @media (orientation: landscape) and (max-height: 540px) and (max-width: 640px) {
   .main-nav-row .main-nav-brand { display: none; }
   .touch-dock-item svg { display: none; }

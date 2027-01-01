@@ -89,7 +89,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`press-sm flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-[12.5px] font-medium transition-colors ${
+      className={`press-sm flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-full border px-2 text-[12px] font-medium transition-colors ${
         active
           ? 'border-accent/45 bg-accent/15 text-accent'
           : 'border-white/[0.08] bg-white/[0.04] text-white/60 hover:text-white'
@@ -291,6 +291,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
   const [country, setCountry] = useState('all')
   const [favOnly, setFavOnly] = useState(false)
   const [guideOnly, setGuideOnly] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [limit, setLimit] = useState(200)
@@ -401,7 +402,7 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
 
       {/* Filter bar */}
       <div className="iptv-filters flex shrink-0 flex-col gap-2.5 border-b border-white/[0.06] px-4 pb-3 pt-1 md:px-8">
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
             <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
             <label htmlFor="iptv-search" className="sr-only">Search channels</label>
@@ -440,42 +441,63 @@ export default function IPTVTab({ favorites = [], onToggleFavorite, onReorderFav
           </span>
         </div>
 
-        {/* Category / favourites chips */}
         {!loading && channels.length > 0 && (
           <>
-            <div className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain pb-0.5" role="group" aria-label="Channel categories">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Channel filters">
               <Chip active={favOnly} onClick={() => setFavOnly((v) => !v)}>
                 <Icon icon={Star} size="xs" fill={favOnly ? 'currentColor' : 'none'} strokeWidth={2} />
-                Favorites {favorites.length > 0 ? favorites.length : ''}
+                <span className="truncate">Favorites{favorites.length > 0 && ` ${favorites.length}`}</span>
               </Chip>
               <Chip active={guideOnly} onClick={() => setGuideOnly((v) => !v)}>
                 <Icon icon={Clock} size="xs" />
-                What’s on now
+                <span className="whitespace-nowrap">On now</span>
               </Chip>
-              <Chip active={!favOnly && group === 'all'} onClick={() => { setFavOnly(false); setGroup('all') }}>
-                All
-              </Chip>
-              {groups.map((g) => (
-                <Chip
-                  key={g}
-                  active={!favOnly && group === g}
-                  onClick={() => { setFavOnly(false); setGroup(group === g ? 'all' : g) }}
-                >
-                  {g}
-                </Chip>
-              ))}
+              <button
+                type="button"
+                aria-expanded={filtersOpen}
+                aria-controls="iptv-refine"
+                onClick={() => setFiltersOpen((open) => !open)}
+                className={`press-sm flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-full border px-2 text-[12px] font-medium ${
+                  group !== 'all' || country !== 'all'
+                    ? 'border-accent/45 bg-accent/15 text-accent'
+                    : 'border-white/[0.08] bg-white/[0.04] text-white/60'
+                }`}
+              >
+                Filters
+                <Icon icon={ChevronDown} size="xs" className={`transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+              </button>
             </div>
 
-            {countries.length > 0 && (
-              <div className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain pb-0.5" role="group" aria-label="Channel countries">
-                <Chip active={country === 'all'} onClick={() => setCountry('all')}>All countries</Chip>
-                {countries.map((c) => (
-                  <Chip key={c} active={country === c} onClick={() => setCountry(country === c ? 'all' : c)}>
-                    {c}
-                  </Chip>
-                ))}
+            <div id="iptv-refine" className="iptv-refine" hidden={!filtersOpen}>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative min-w-0">
+                  <label htmlFor="iptv-category" className="sr-only">Channel category</label>
+                  <select
+                    id="iptv-category"
+                    value={group}
+                    onChange={(event) => { setFavOnly(false); setGroup(event.target.value) }}
+                    className="min-h-[44px] w-full cursor-pointer appearance-none truncate rounded-full border border-white/[0.12] bg-[var(--surface-2)] pl-3 pr-8 text-[13px] text-white"
+                  >
+                    <option value="all">All categories</option>
+                    {groups.map((category) => <option key={category} value={category}>{category}</option>)}
+                  </select>
+                  <Icon icon={ChevronDown} size="sm" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/55" />
+                </div>
+                <div className="relative min-w-0">
+                  <label htmlFor="iptv-country" className="sr-only">Channel country</label>
+                  <select
+                    id="iptv-country"
+                    value={country}
+                    onChange={(event) => setCountry(event.target.value)}
+                    className="min-h-[44px] w-full cursor-pointer appearance-none truncate rounded-full border border-white/[0.12] bg-[var(--surface-2)] pl-3 pr-8 text-[13px] text-white"
+                  >
+                    <option value="all">All countries</option>
+                    {countries.map((code) => <option key={code} value={code}>{code}</option>)}
+                  </select>
+                  <Icon icon={ChevronDown} size="sm" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/55" />
+                </div>
               </div>
-            )}
+            </div>
           </>
         )}
       </div>

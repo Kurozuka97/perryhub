@@ -360,12 +360,8 @@ export default function LibraryScreen({
   const sitesFull = customSites.length >= MAX_CUSTOM_SITES
   const headerCount = tab === 'iptv' ? undefined : isSearching ? filtered.length : counts[tab]
   const searchPlaceholder = `Search ${sectionTitle}…`
-  const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? 'Default'
-  const showsLanguageFilter = !showsBookmarksTab && !showsMysitesTab && langs.length > 0
+  const showsLanguageFilter = showsSourceHealth && langs.length > 0
   const languageLabel = prefLang === 'all' ? 'All languages' : prefLang.toUpperCase()
-  const filterSummary = showsLanguageFilter ? `${sortLabel} · ${languageLabel}` : sortLabel
-  const activeFilterCount =
-    (sort !== 'default' ? 1 : 0) + (showsLanguageFilter && prefLang !== 'all' ? 1 : 0)
 
   const addSiteAction = showsMysitesTab ? (
     <button
@@ -474,126 +470,65 @@ export default function LibraryScreen({
         <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
 
         <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
-        {/* Tap-to-expand filter bar: sort, language and health stay collapsed
-            behind one summary so results start right below search. */}
         {!isSearching && (
-          <div className="mt-3 max-w-[720px]">
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((open) => !open)}
-              aria-expanded={filtersOpen}
-              aria-controls="library-filters-panel"
-              className="library-filter-trigger press-sm flex min-h-[56px] w-full items-center gap-3 rounded-[22px] border border-white/[0.08] bg-white/[0.04] px-3.5 text-left transition-colors"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] border border-accent/20 bg-accent/15 text-accent">
-                <Icon icon={SlidersHorizontal} size="sm" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#F5F5F7]">
-                  Sort &amp; filters
-                  {activeFilterCount > 0 && (
-                    <span className="rounded-full bg-accent/20 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-accent">
-                      {activeFilterCount} active
-                    </span>
-                  )}
-                </span>
-                <span className="mt-0.5 block truncate text-[11.5px] text-white/45">{filterSummary}</span>
-              </span>
-              {retesting && (
-                <Icon icon={RefreshCw} size="xs" className="animate-spin-slow text-accent" />
+          <div className="mt-3 max-w-[720px] space-y-2">
+            <div className={`grid gap-2 ${showsSourceHealth ? 'grid-cols-2' : ''}`}>
+              <div className="relative min-w-0">
+                <label htmlFor="library-sort" className="sr-only">Sort by</label>
+                <select
+                  id="library-sort"
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value as SortOption)}
+                  className="min-h-[44px] w-full cursor-pointer appearance-none rounded-full border border-white/[0.12] bg-[var(--surface-2)] py-1 pl-3 pr-8 text-[13px] font-medium text-white"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>Sort: {option.label}</option>
+                  ))}
+                </select>
+                <Icon icon={ChevronDown} size="sm" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/55" />
+              </div>
+              {showsSourceHealth && (
+                <button
+                  type="button"
+                  onClick={handleRetestAll}
+                  disabled={retesting}
+                  aria-label={retesting ? 'Re-testing source health' : 'Re-test source health'}
+                  className="press-sm flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2 py-1 text-[12px] font-semibold text-accent disabled:opacity-60"
+                >
+                  <Icon icon={RefreshCw} size="sm" className={retesting ? 'animate-spin-slow' : undefined} />
+                  {retesting ? 'Re-testing…' : 'Re-test health'}
+                </button>
               )}
-              <span
-                aria-hidden="true"
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/50 transition-transform ${
-                  filtersOpen ? 'rotate-180 text-accent' : ''
-                }`}
-              >
-                <Icon icon={ChevronDown} size="sm" />
-              </span>
-            </button>
+            </div>
 
-            {filtersOpen && (
-              <div
-                id="library-filters-panel"
-                className="library-filter-panel mt-2 rounded-[22px] border border-white/[0.08] bg-white/[0.035] p-4"
-              >
-                <div className="space-y-4">
-                  <div className={`grid items-end gap-2.5 ${showsSourceHealth ? 'grid-cols-2' : ''}`}>
-                    <div className="min-w-0">
-                      <label
-                        htmlFor="library-sort"
-                        className="mb-2 block px-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/55"
-                      >
-                        Sort by
-                      </label>
-                      <div className="relative">
-                        <select
-                          id="library-sort"
-                          value={sort}
-                          onChange={(event) => setSort(event.target.value as SortOption)}
-                          className="min-h-[44px] w-full cursor-pointer appearance-none rounded-full border border-white/[0.12] bg-[var(--surface-2)] py-1 pl-3 pr-8 text-[13px] font-medium text-white"
-                        >
-                          {SORT_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>{option.label}</option>
-                          ))}
-                        </select>
-                        <Icon icon={ChevronDown} size="sm" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/55" />
-                      </div>
-                    </div>
-
-                    {showsSourceHealth && (
-                      <div className="min-w-0">
-                        <p className="mb-2 px-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/55">
-                          Source health
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleRetestAll}
-                          disabled={retesting}
-                          aria-label={retesting ? 'Re-testing source health' : 'Re-test source health'}
-                          className="press-sm flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2 py-1 text-[12px] font-semibold text-accent disabled:opacity-60"
-                        >
-                          <Icon icon={RefreshCw} size="sm" className={retesting ? 'animate-spin-slow' : undefined} />
-                          {retesting ? 'Re-testing…' : 'Re-test health'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {showsLanguageFilter && (
-                    <section aria-labelledby="library-lang-label">
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <p
-                          id="library-lang-label"
-                          className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40"
-                        >
-                          Language
-                        </p>
-                        <span className="text-[11px] text-white/35">{languageLabel}</span>
-                      </div>
-                      <div
-                        role="group"
-                        aria-labelledby="library-lang-label"
-                        className="library-lang-list flex flex-wrap gap-1.5"
-                      >
-                        <Chip active={prefLang === 'all'} onClick={() => onSave({ prefLang: 'all' })}>
-                          All languages
+            {showsLanguageFilter && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen((open) => !open)}
+                  aria-expanded={filtersOpen}
+                  aria-controls="library-filters-panel"
+                  className="library-filter-trigger press-sm flex min-h-[44px] w-full items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 text-left text-[13px]"
+                >
+                  <Icon icon={SlidersHorizontal} size="sm" className="text-accent" />
+                  <span className="flex-1 font-semibold">Language</span>
+                  <span className={prefLang === 'all' ? 'text-white/55' : 'text-accent'}>{languageLabel}</span>
+                  <Icon icon={ChevronDown} size="sm" className={`text-white/55 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+                </button>
+                <div id="library-filters-panel" hidden={!filtersOpen}>
+                  <div role="group" aria-label="Filter by language" className="library-lang-list mt-2 flex flex-wrap gap-1.5 rounded-[22px] border border-white/[0.08] bg-white/[0.035] p-3">
+                    <Chip active={prefLang === 'all'} onClick={() => onSave({ prefLang: 'all' })}>
+                      All languages
+                    </Chip>
+                    {langs.map((lang) => {
+                      const active = prefLang.toLowerCase() === lang.toLowerCase()
+                      return (
+                        <Chip key={lang} active={active} onClick={() => onSave({ prefLang: active ? 'all' : lang })}>
+                          {lang.toUpperCase()}
                         </Chip>
-                        {langs.map((lang) => {
-                          const active = prefLang.toLowerCase() === lang.toLowerCase()
-                          return (
-                            <Chip
-                              key={lang}
-                              active={active}
-                              onClick={() => onSave({ prefLang: active ? 'all' : lang })}
-                            >
-                              {lang.toUpperCase()}
-                            </Chip>
-                          )
-                        })}
-                      </div>
-                    </section>
-                  )}
+                      )
+                    })}
+                  </div>
                 </div>
               </div>
             )}
