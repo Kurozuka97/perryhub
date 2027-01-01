@@ -41,7 +41,7 @@ export function useLandscapeHeader(page: string | null, embedded: boolean) {
     tracker.travel = Math.sign(delta) === Math.sign(tracker.travel) ? tracker.travel + delta : delta
 
     if (collapsed) {
-      if (top <= 4 || tracker.travel <= -SCROLL_THRESHOLD) {
+      if (top <= 4) {
         tracker.travel = 0
         setCollapsed(false)
       }
