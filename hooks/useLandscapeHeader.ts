@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type UIEvent } from 'react'
+import { COMPACT_LANDSCAPE_QUERY } from './useCompactLandscape'
 
-const LANDSCAPE_QUERY = '(orientation: landscape) and (max-height: 540px), (orientation: landscape) and (pointer: coarse)'
 const SCROLL_THRESHOLD = 24
 
 export function useLandscapeHeader(page: string | null, embedded: boolean) {
@@ -16,7 +16,7 @@ export function useLandscapeHeader(page: string | null, embedded: boolean) {
   }, [page, embedded])
 
   useEffect(() => {
-    const landscape = window.matchMedia(LANDSCAPE_QUERY)
+    const landscape = window.matchMedia(COMPACT_LANDSCAPE_QUERY)
     const sync = () => {
       enabled.current = landscape.matches
       position.current = { previous: 0, travel: 0 }

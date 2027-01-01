@@ -1,7 +1,7 @@
 'use client'
 import { useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { House } from 'lucide-react'
+import { House, Search } from 'lucide-react'
 import { Destination } from '@/lib/types'
 import Icon from './Icon'
 import TabGlyph from './TabGlyph'
@@ -34,9 +34,11 @@ type DockGesture = {
 
 /**
  * Persistent floating phone dock. Every destination stays visible in one glass
- * capsule across Home and the library sections. Press a tab and slide across
- * the row — the highlight travels with your finger and releasing switches the
- * page to that section. Hidden while a source is embedded.
+ * capsule across Home and the library sections. In portrait, the capsule dips
+ * around a raised Search button in the middle (short landscape turns the same
+ * row into the compact top dock). Press a tab and slide across the row — the
+ * highlight travels with your finger and releasing switches the page to that
+ * section. Hidden while a source is embedded.
  */
 export default function MobileTabBar({ activeKey, onNavigate }: Props) {
   const reduceMotion = useReducedMotion()
@@ -135,18 +137,83 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
     openItem(index)
   }
 
+  // The raised middle button is a shortcut to the search field on whichever
+  // screen is open (Home, a library tab or Live TV).
+  const focusSearch = () => {
+    const input = document.querySelector<HTMLInputElement>(
+      '#global-search, #library-search, #iptv-search',
+    )
+    if (input) {
+      input.focus({ preventScroll: true })
+      return
+    }
+    onNavigate('home')
+  }
+
+  const renderItem = (item: DockItem, index: number) => {
+    const isHome = item.key === 'home'
+    const active = activeKey === item.key
+    const highlighted = highlightedIndex === index
+    return (
+      <motion.button
+        key={item.key}
+        ref={(node) => {
+          buttonRefs.current[index] = node
+        }}
+        type="button"
+        data-dock-index={index}
+        onClick={() => handleItemClick(index)}
+        aria-label={isHome ? undefined : `Open ${item.label}`}
+        aria-current={active ? 'page' : undefined}
+        whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+        transition={tapTransition}
+        className={`touch-dock-item press relative flex min-h-[56px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[18px] outline-offset-[-2px] transition-colors ${
+          highlighted ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/85'
+        }`}
+      >
+        {highlighted && (
+          <motion.span
+            aria-hidden="true"
+            layoutId="mobile-dock-active-pill"
+            transition={pillTransition}
+            className="absolute inset-0 rounded-[18px] border border-accent/35"
+            style={{
+              background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.10))',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 22px rgb(var(--accent-rgb) / 0.18)',
+            }}
+          />
+        )}
+        <span className={`relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
+          {item.key === 'home' ? (
+            <Icon icon={House} size="lg" fill="currentColor" />
+          ) : (
+            <TabGlyph tab={item.key} size={22} filled={highlighted} />
+          )}
+        </span>
+        <span
+          className={`relative whitespace-nowrap text-[10px] leading-none tracking-[-0.01em] transition-colors ${
+            highlighted ? 'font-semibold text-[#F5F5F7]' : 'font-medium text-white/45'
+          }`}
+        >
+          {item.label}
+        </span>
+      </motion.button>
+    )
+  }
+
   return (
     <div
       className="touch-dock pointer-events-none absolute inset-x-0 bottom-0 z-40 md:hidden"
     >
-      <nav aria-label="Primary" className="pointer-events-auto relative mx-auto max-w-[540px]">
+      <nav aria-label="Primary" className="touch-dock-nav pointer-events-auto relative mx-auto max-w-[540px]">
         <div
           aria-hidden="true"
           className="absolute -inset-x-1 -top-2 bottom-1 -z-10 rounded-[32px] bg-black/55 blur-xl"
         />
-        <div className="glass-strong overflow-hidden rounded-[26px] border border-white/[0.12] shadow-[0_18px_44px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.10)]">
+        <div className="touch-dock-shell relative">
+          <div aria-hidden="true" className="touch-dock-surface" />
           <div
-            className="touch-dock-row flex touch-none select-none items-stretch gap-1 px-1.5 py-1.5"
+            className="touch-dock-row relative flex touch-none select-none items-stretch px-0.5 py-1"
             style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -154,57 +221,25 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
             onPointerCancel={(event) => finishPointer(event, true)}
             onContextMenu={(event) => event.preventDefault()}
           >
-            {DOCK_ITEMS.map((item, index) => {
-              const isHome = item.key === 'home'
-              const active = activeKey === item.key
-              const highlighted = highlightedIndex === index
-              return (
-                <motion.button
-                  key={item.key}
-                  ref={(node) => {
-                    buttonRefs.current[index] = node
-                  }}
-                  type="button"
-                  data-dock-index={index}
-                  onClick={() => handleItemClick(index)}
-                  aria-label={isHome ? undefined : `Open ${item.label}`}
-                  aria-current={active ? 'page' : undefined}
-                  whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-                  transition={tapTransition}
-                  className={`touch-dock-item press relative flex min-h-[60px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[20px] outline-offset-[-2px] transition-colors ${
-                    highlighted ? 'text-[#F5F5F7]' : 'text-white/55 hover:text-white/85'
-                  }`}
-                >
-                  {highlighted && (
-                    <motion.span
-                      aria-hidden="true"
-                      layoutId="mobile-dock-active-pill"
-                      transition={pillTransition}
-                      className="absolute inset-0 rounded-[20px] border border-accent/35"
-                      style={{
-                        background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.10))',
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 22px rgb(var(--accent-rgb) / 0.18)',
-                      }}
-                    />
-                  )}
-                  <span className={`relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
-                    {item.key === 'home' ? (
-                      <Icon icon={House} size="lg" fill="currentColor" />
-                    ) : (
-                      <TabGlyph tab={item.key} size={22} filled={highlighted} />
-                    )}
-                  </span>
-                  <span
-                    className={`relative whitespace-nowrap text-[10px] leading-none tracking-[-0.01em] transition-colors ${
-                      highlighted ? 'font-semibold text-[#F5F5F7]' : 'font-medium text-white/45'
-                    }`}
-                  >
-                    {item.label}
-                  </span>
-                </motion.button>
-              )
-            })}
+            {DOCK_ITEMS.slice(0, 3).map((item, index) => renderItem(item, index))}
+            <span aria-hidden="true" className="touch-dock-gap shrink-0" />
+            {DOCK_ITEMS.slice(3).map((item, index) => renderItem(item, index + 3))}
           </div>
+          <motion.button
+            type="button"
+            onClick={focusSearch}
+            aria-label="Search everything"
+            whileTap={reduceMotion ? undefined : { scale: 0.93 }}
+            transition={tapTransition}
+            className="touch-dock-fab absolute top-0 z-10 flex items-center justify-center rounded-full"
+            style={{
+              color: 'var(--accent-ink)',
+              background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.98), rgb(var(--accent-rgb) / 0.86))',
+              boxShadow: '0 10px 24px rgb(var(--accent-rgb) / 0.38), inset 0 1px 0 rgba(255,255,255,0.34)',
+            }}
+          >
+            <Icon icon={Search} size="lg" strokeWidth={2.3} />
+          </motion.button>
         </div>
       </nav>
     </div>

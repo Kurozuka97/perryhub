@@ -1,5 +1,6 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type UIEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type UIEvent } from 'react'
+import { version } from '@/package.json'
 import {
   BookmarkedSource,
   CustomSite,
@@ -22,8 +23,10 @@ import {
 import { scheduleSearchCaretResync } from '@/lib/search-caret'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { useOnlineStatus } from '@/hooks/useOnline'
+import { useCompactLandscape } from '@/hooks/useCompactLandscape'
 import {
   Bookmark,
+  ChevronLeft,
   ChevronRight,
   CircleAlert,
   Pencil,
@@ -38,6 +41,7 @@ import Icon from './Icon'
 import SourceIcon from './SourceIcon'
 import CoverField from './CoverField'
 import PullIndicator from './PullIndicator'
+import TabGlyph from './TabGlyph'
 import { ShelfCardSkeleton } from './Skeleton'
 import type { DetailOrigin } from './SourceDetailSheet'
 
@@ -145,17 +149,27 @@ function greetingForHour(): string {
   return 'Good evening'
 }
 
+type ShelfArrows = {
+  canLeft: boolean
+  canRight: boolean
+  onScroll: (direction: 1 | -1) => void
+}
+
 function SectionHeader({
   color,
   title,
   count,
   action,
+  arrows,
 }: {
   color: string
   title: string
   count?: number
   action?: { label: string; onClick: () => void }
+  arrows?: ShelfArrows
 }) {
+  const arrowClass =
+    'press-sm flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-white/65 transition-colors hover:bg-white/[0.1] hover:text-white disabled:opacity-30'
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -173,17 +187,140 @@ function SectionHeader({
           </span>
         )}
       </div>
-      {action && (
-        <button
-          type="button"
-          onClick={action.onClick}
-          className="press-sm flex min-h-[44px] shrink-0 items-center gap-0.5 rounded-full px-2.5 text-[13px] font-medium text-accent/80 transition-colors hover:text-accent"
-        >
-          {action.label}
-          <Icon icon={ChevronRight} size="sm" />
-        </button>
-      )}
+      <div className="flex shrink-0 items-center gap-1">
+        {arrows && (
+          <div className="hidden items-center gap-1 md:flex">
+            <button
+              type="button"
+              onClick={() => arrows.onScroll(-1)}
+              disabled={!arrows.canLeft}
+              aria-label={`Scroll ${title} left`}
+              className={arrowClass}
+            >
+              <Icon icon={ChevronLeft} size="sm" />
+            </button>
+            <button
+              type="button"
+              onClick={() => arrows.onScroll(1)}
+              disabled={!arrows.canRight}
+              aria-label={`Scroll ${title} right`}
+              className={arrowClass}
+            >
+              <Icon icon={ChevronRight} size="sm" />
+            </button>
+          </div>
+        )}
+        {action && (
+          <button
+            type="button"
+            onClick={action.onClick}
+            className="press-sm flex min-h-[44px] shrink-0 items-center gap-0.5 rounded-full px-2.5 text-[13px] font-medium text-accent/80 transition-colors hover:text-accent"
+          >
+            {action.label}
+            <Icon icon={ChevronRight} size="sm" />
+          </button>
+        )}
+      </div>
     </div>
+  )
+}
+
+/**
+ * Tracks horizontal overflow for a shelf: drives the edge fades on phones,
+ * the desktop arrows (Up Next) and reports when neither side has more cards.
+ */
+function useShelfScroll(enabled: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+
+  const update = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    const max = el.scrollWidth - el.clientWidth
+    const left = el.scrollLeft > 4
+    const right = max > 4 && el.scrollLeft < max - 4
+    setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [])
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !enabled) return
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    observer?.observe(el)
+    window.addEventListener('resize', update)
+    return () => {
+      el.removeEventListener('scroll', update)
+      observer?.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [enabled, update])
+
+  const scrollByPage = useCallback((direction: 1 | -1) => {
+    const el = ref.current
+    if (!el) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollBy({
+      left: direction * Math.max(240, el.clientWidth * 0.8),
+      behavior: reduce ? 'auto' : 'smooth',
+    })
+  }, [])
+
+  return { ref, canLeft: edges.left, canRight: edges.right, scrollByPage, update }
+}
+
+function ShelfSection({
+  color,
+  title,
+  ariaLabel,
+  count,
+  action,
+  grid = false,
+  arrows = false,
+  empty,
+  children,
+}: {
+  color: string
+  title: string
+  ariaLabel?: string
+  count?: number
+  action?: { label: string; onClick: () => void }
+  grid?: boolean
+  arrows?: boolean
+  empty?: ReactNode
+  children?: ReactNode
+}) {
+  const hasShelf = empty === undefined
+  const { ref, canLeft, canRight, scrollByPage, update } = useShelfScroll(hasShelf)
+
+  // Lists arrive after loading or refresh; re-measure once their cards render.
+  useEffect(() => {
+    if (hasShelf) update()
+  }, [children, hasShelf, update])
+
+  return (
+    <section className="mt-8" aria-label={ariaLabel ?? title}>
+      <SectionHeader
+        color={color}
+        title={title}
+        count={count}
+        action={action}
+        arrows={arrows ? { canLeft, canRight, onScroll: scrollByPage } : undefined}
+      />
+      {hasShelf ? (
+        <div
+          ref={ref}
+          className={`shelf no-scrollbar ${grid ? 'home-shelf-grid' : ''} ${
+            canLeft ? 'shelf-fade-left' : ''
+          } ${canRight ? 'shelf-fade-right' : ''}`}
+        >
+          {children}
+        </div>
+      ) : (
+        empty
+      )}
+    </section>
   )
 }
 
@@ -382,12 +519,15 @@ export default function HomeScreen({
   const [mounted, setMounted] = useState(false)
   const [recentSearches, setRecentSearches] = useState<string[]>([])
   const [confirmClearRecents, setConfirmClearRecents] = useState(false)
+  const [searchFocused, setSearchFocused] = useState(false)
   const clearRecentsTimer = useRef<number | null>(null)
+  const searchBlurTimer = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const online = useOnlineStatus()
   const pull = usePullToRefresh(onRefresh)
+  const compactLandscape = useCompactLandscape()
 
   useEffect(() => {
     setMounted(true)
@@ -439,8 +579,27 @@ export default function HomeScreen({
   useEffect(() => {
     return () => {
       if (clearRecentsTimer.current) window.clearTimeout(clearRecentsTimer.current)
+      if (searchBlurTimer.current) window.clearTimeout(searchBlurTimer.current)
     }
   }, [])
+
+  // Recent searches only show while Search is focused. The short grace period
+  // lets a tap on a chip or its remove button register before the row hides.
+  const handleSearchFocus = () => {
+    if (searchBlurTimer.current) {
+      window.clearTimeout(searchBlurTimer.current)
+      searchBlurTimer.current = null
+    }
+    setSearchFocused(true)
+  }
+
+  const handleSearchBlur = () => {
+    if (searchBlurTimer.current) window.clearTimeout(searchBlurTimer.current)
+    searchBlurTimer.current = window.setTimeout(() => {
+      searchBlurTimer.current = null
+      setSearchFocused(false)
+    }, 140)
+  }
 
   useEffect(() => {
     if (recents.length === 0 && confirmClearRecents) setConfirmClearRecents(false)
@@ -555,45 +714,92 @@ export default function HomeScreen({
   const featured = recents[0]
   const featuredName = featured ? cleanSourceName(featured.name) : ''
   const featuredWhen = featured && mounted ? timeAgo(featured.visitedAt) : ''
+  // The hero already features recents[0]; don't repeat it in the rail below.
+  const upNext = recents.slice(1)
+
+  const quickTiles: { tab: LibraryTab; label: string; sub: string; color: string }[] = [
+    {
+      tab: 'manga',
+      label: 'Manga',
+      sub: loading ? 'Loading…' : `${mangaSources.length} sources`,
+      color: TAB_META.manga.color,
+    },
+    {
+      tab: 'anime',
+      label: 'Anime',
+      sub: loading ? 'Loading…' : `${animeSources.length} sources`,
+      color: TAB_META.anime.color,
+    },
+    {
+      tab: 'alternative',
+      label: 'Novels',
+      sub: loading ? 'Loading…' : `${altSources.length} sources`,
+      color: TAB_META.alternative.color,
+    },
+    {
+      tab: 'iptv',
+      label: 'Live TV',
+      sub: 'Guide & channels',
+      color: TAB_META.iptv.color,
+    },
+    {
+      tab: 'mysites',
+      label: 'My Sites',
+      sub: loading ? 'Loading…' : visibleSites.length > 0 ? `${visibleSites.length} saved` : 'Add your own',
+      color: TAB_META.mysites.color,
+    },
+    {
+      tab: 'bookmarks',
+      label: 'Bookmarks',
+      sub: loading ? 'Loading…' : bookmarks.length > 0 ? `${bookmarks.length} saved` : 'Pin favorites',
+      color: TAB_META.bookmarks.color,
+    },
+  ]
+
+  const heading = (
+    <header className="section-heading relative overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div
+          className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"
+          style={{ background: 'rgb(var(--accent-rgb) / 0.16)' }}
+        />
+        <div
+          className="absolute right-36 top-4 h-44 w-44 rounded-full blur-[90px]"
+          style={{ background: 'rgb(var(--accent-rgb) / 0.08)' }}
+        />
+      </div>
+      <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3">
+        <div className="home-heading-title min-w-0">
+          <p className="text-[13px] font-medium text-white/45">
+            {greeting}{who ? `, ${who}` : ''}
+          </p>
+          <h1 className="mt-1 text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-[#F5F5F7] md:text-[44px]">
+            Home
+          </h1>
+          {authMode === 'guest' && onSignIn ? (
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="btn-glass press-sm mt-3 min-h-[40px] gap-1.5 px-3.5 text-[12.5px]"
+            >
+              <Icon icon={UserRound} size="sm" />
+              Sign in or create ID
+            </button>
+          ) : null}
+        </div>
+        <div className="pb-1">
+          <ShelfStatusChip online={libraryOnline} />
+        </div>
+      </div>
+    </header>
+  )
 
   return (
     <div className="app-shell flex h-full min-h-0 flex-1 flex-col">
-      {/* Greeting header */}
-      <header className="section-heading relative overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div
-            className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"
-            style={{ background: 'rgb(var(--accent-rgb) / 0.16)' }}
-          />
-          <div
-            className="absolute right-36 top-4 h-44 w-44 rounded-full blur-[90px]"
-            style={{ background: 'rgb(var(--accent-rgb) / 0.08)' }}
-          />
-        </div>
-        <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3">
-          <div className="home-heading-title min-w-0">
-            <p className="text-[13px] font-medium text-white/45">
-              {greeting}{who ? `, ${who}` : ''}
-            </p>
-            <h1 className="mt-1 text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-[#F5F5F7] md:text-[44px]">
-              Home
-            </h1>
-            {authMode === 'guest' && onSignIn ? (
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="btn-glass press-sm mt-3 min-h-[40px] gap-1.5 px-3.5 text-[12.5px]"
-              >
-                <Icon icon={UserRound} size="sm" />
-                Sign in or create ID
-              </button>
-            ) : null}
-          </div>
-          <div className="pb-1">
-            <ShelfStatusChip online={libraryOnline} />
-          </div>
-        </div>
-      </header>
+      {/* Compact landscape keeps the greeting header above the pinned search so
+          the existing scroll-collapse rules can hide it. In portrait/desktop
+          the header lives inside the scroller and scrolls away with content. */}
+      {compactLandscape ? heading : null}
 
       {/* Search bar stays outside the scroller: iOS WebKit draws the caret
           outside an input inside a sticky/scrolling ancestor when the
@@ -605,7 +811,11 @@ export default function HomeScreen({
       >
         <div className="mx-auto w-full max-w-6xl px-4 py-2.5 md:px-8">
           <form role="search" className="flex items-center gap-2.5" onSubmit={handleSearchSubmit}>
-            <div className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4">
+            <div
+              className="search-shell flex h-11 flex-1 items-center gap-2.5 rounded-full px-4"
+              onFocus={handleSearchFocus}
+              onBlur={handleSearchBlur}
+            >
               <Icon icon={Search} size="sm" className="search-shell-icon text-white/40" />
               <label htmlFor="global-search" className="sr-only">Search everything</label>
               <input
@@ -629,7 +839,7 @@ export default function HomeScreen({
                   type="button"
                   onClick={clearSearch}
                   aria-label="Clear search"
-                  className="press -mr-2 flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
+                  className="press -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/45 hover:text-white"
                 >
                   <Icon icon={X} size="sm" />
                 </button>
@@ -647,6 +857,8 @@ export default function HomeScreen({
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
+
+        {compactLandscape ? null : heading}
 
         {/* Offline banner */}
         {!online && (
@@ -776,9 +988,12 @@ export default function HomeScreen({
         ) : (
           /* ── Living Room shelves ───────────────────────────────────────── */
           <>
-            {/* Recent searches */}
-            {recentSearches.length > 0 && (
-              <div className="mt-4 flex items-center gap-2 overflow-x-auto no-scrollbar" aria-label="Recent searches">
+            {/* Recent searches — revealed only while Search is focused */}
+            {recentSearches.length > 0 && searchFocused && (
+              <div
+                className="animate-rise mt-4 flex items-center gap-2 overflow-x-auto no-scrollbar"
+                aria-label="Recent searches"
+              >
                 <span className="shrink-0 pl-1 text-[12px] font-medium text-white/40">Recent</span>
                 {recentSearches.map((term) => (
                   <span
@@ -787,16 +1002,18 @@ export default function HomeScreen({
                   >
                     <button
                       type="button"
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => handleQueryChange(term)}
-                      className="press-sm flex min-h-[44px] items-center rounded-full pl-3.5 pr-10 text-[13px] text-white/75"
+                      className="press-sm flex min-h-[44px] items-center rounded-full pl-3.5 pr-11 text-[13px] text-white/75"
                     >
                       {term}
                     </button>
                     <button
                       type="button"
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => handleRemoveRecentSearch(term)}
                       aria-label={`Remove “${term}” from recent searches`}
-                      className="press absolute right-0 flex h-11 w-10 items-center justify-center rounded-full text-white/35 hover:text-white/70"
+                      className="press absolute right-0 flex h-11 w-11 items-center justify-center rounded-full text-white/35 hover:text-white/70"
                     >
                       <Icon icon={X} size="xs" />
                     </button>
@@ -804,6 +1021,7 @@ export default function HomeScreen({
                 ))}
                 <button
                   type="button"
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={clearRecentSearches}
                   className="press-sm flex min-h-[44px] shrink-0 items-center rounded-full px-2 text-[12px] font-medium text-white/40 hover:text-white/75"
                 >
@@ -812,9 +1030,9 @@ export default function HomeScreen({
               </div>
             )}
 
-            {/* Hero — featured Up Next or welcome banner */}
+            {/* Hero — featured Continue card, or quick-launch tiles for a fresh shelf */}
             {featured ? (
-              <div className="tv-group animate-rise relative mt-4 overflow-hidden rounded-[28px] shadow-tv">
+              <div className="home-hero tv-group animate-rise relative mt-4 overflow-hidden rounded-[28px] shadow-tv">
                 <button
                   type="button"
                   data-card
@@ -832,22 +1050,22 @@ export default function HomeScreen({
                   >
                     <div
                       aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent md:bg-gradient-to-r md:from-black/85 md:via-black/35 md:to-transparent"
+                      className="home-hero-shade absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent md:bg-gradient-to-r md:from-black/85 md:via-black/35 md:to-transparent"
                     />
-                    <div className="absolute inset-x-0 bottom-0 p-5 pr-20 md:inset-y-0 md:right-auto md:flex md:max-w-[62%] md:flex-col md:justify-end md:p-8 md:pr-0">
-                      <span className="flex items-center gap-2 text-[12px] font-semibold text-accent">
+                    <div className="home-hero-content absolute inset-x-0 bottom-0 p-5 pr-[140px] md:inset-y-0 md:right-auto md:flex md:max-w-[62%] md:flex-col md:justify-end md:p-8 md:pr-0">
+                      <span className="home-hero-eyebrow flex items-center gap-2 text-[12px] font-semibold text-accent">
                         <span
                           aria-hidden="true"
                           className="h-1.5 w-1.5 rounded-full bg-accent"
                           style={{ boxShadow: '0 0 8px rgb(var(--accent-rgb) / 0.8)' }}
                         />
-                        Up Next
+                        Continue
                       </span>
-                      <span className="mt-1.5 line-clamp-2 text-[26px] font-semibold leading-[1.08] tracking-[-0.03em] text-white md:text-[36px]">
+                      <span className="home-hero-title mt-1.5 line-clamp-2 text-[26px] font-semibold leading-[1.08] tracking-[-0.03em] text-white md:text-[36px]">
                         {featuredName}
                       </span>
                       <span
-                        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/55"
+                        className="home-hero-meta mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/55"
                         style={{ fontFamily: mono }}
                       >
                         {featured.nsfw ? <span className="text-[#FFB86B]">18+</span> : null}
@@ -857,7 +1075,7 @@ export default function HomeScreen({
                         {featured.visits && featured.visits > 1 ? <span>· {featured.visits}×</span> : null}
                       </span>
                       {featured.note ? (
-                        <span className="mt-2 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-white/[0.12] px-2.5 py-1 text-[12px] font-semibold text-white backdrop-blur-md">
+                        <span className="home-hero-note mt-2 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-white/[0.12] px-2.5 py-1 text-[12px] font-semibold text-white backdrop-blur-md">
                           <Icon icon={Pencil} size="xs" />
                           <span className="truncate">{featured.note}</span>
                         </span>
@@ -869,7 +1087,7 @@ export default function HomeScreen({
                   type="button"
                   onClick={() => onSelect(featured.url, featuredName)}
                   aria-label={`Continue ${featuredName}`}
-                  className="press absolute bottom-5 right-5 z-30 flex min-h-[48px] items-center gap-2 rounded-full bg-accent pl-4 pr-5 text-[13.5px] font-semibold transition-transform hover:scale-[1.03] md:bottom-8 md:right-8"
+                  className="home-hero-continue press absolute bottom-5 right-5 z-30 flex min-h-[48px] items-center gap-2 rounded-full bg-accent pl-4 pr-5 text-[13.5px] font-semibold transition-transform hover:scale-[1.03] md:bottom-8 md:right-8"
                   style={{ color: 'var(--accent-ink)', boxShadow: '0 10px 30px rgb(var(--accent-rgb) / 0.32)' }}
                 >
                   <Icon icon={Play} size="sm" fill="currentColor" strokeWidth={2} />
@@ -877,131 +1095,115 @@ export default function HomeScreen({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => onOpenTab('manga')}
-                className="press glass-panel animate-rise relative mt-4 block w-full overflow-hidden rounded-[28px] p-6 text-left outline-offset-4 md:p-9"
-              >
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-                  <div
-                    className="absolute -right-10 -top-20 h-64 w-64 rounded-full blur-[80px]"
-                    style={{ background: 'rgb(var(--accent-rgb) / 0.24)' }}
-                  />
-                  <div
-                    className="absolute -bottom-24 left-[-30px] h-52 w-52 rounded-full blur-[80px]"
-                    style={{ background: 'rgb(var(--accent-rgb) / 0.18)' }}
-                  />
-                </div>
-                <div className="relative">
-                  <p className="flex items-center gap-2 text-[12.5px] font-semibold text-accent">
-                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
-                    Your streaming shelf
-                  </p>
-                  <h2 className="mt-2 text-[28px] font-semibold leading-[1.05] tracking-[-0.03em] text-white md:text-[38px]">
-                    Everything in one place
-                  </h2>
-                  <p className="mt-2 max-w-md text-[13.5px] leading-relaxed text-white/55">
-                    {loading
-                      ? 'Loading your sources…'
-                      : totalSources > 100
-                        ? `${totalSources} sources across manga, anime and novels — plus live TV.`
-                        : 'Browse manga, anime, novels and live TV from one clean shelf.'}
-                  </p>
-                  <span className="btn-primary press mt-5 min-h-[46px] px-5 text-[13.5px]">
-                    Browse manga
-                    <Icon icon={ChevronRight} size="sm" />
-                  </span>
-                </div>
-              </button>
+              <div className="home-quick animate-rise mt-4 grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3">
+                {quickTiles.map((tile) => (
+                  <button
+                    key={tile.tab}
+                    type="button"
+                    onClick={() => onOpenTab(tile.tab)}
+                    className="home-quick-tile press glass-panel flex min-h-[64px] items-center gap-2.5 rounded-[20px] p-3 text-left outline-offset-4 md:min-h-[78px] md:gap-3 md:rounded-[22px] md:p-4"
+                  >
+                    <span
+                      className="home-quick-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl md:h-[42px] md:w-[42px] md:rounded-[14px]"
+                      style={{ color: tile.color, background: `${tile.color}2e` }}
+                    >
+                      <TabGlyph tab={tile.tab} size={19} />
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="home-quick-label block truncate text-[13.5px] font-semibold tracking-[-0.01em] text-[#F5F5F7] md:text-[14.5px]">
+                        {tile.label}
+                      </span>
+                      <span className="home-quick-sub block truncate text-[11px] text-white/40 md:text-[11.5px]">
+                        {tile.sub}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
 
-            {/* Up Next rail */}
-            {recents.length > 0 && (
-              <section className="mt-8" aria-label="Up Next">
-                <SectionHeader
-                  color="var(--accent)"
-                  title="Up Next"
-                  count={recents.length}
-                  action={onClearRecents ? {
-                    label: confirmClearRecents ? 'Tap again to clear' : 'Clear history',
-                    onClick: handleClearRecents,
-                  } : undefined}
-                />
-                <div className="shelf no-scrollbar">
-                  {recents.map((recent, i) => (
-                    <UpNextCard
-                      key={recent.url}
-                      recent={recent}
-                      index={i}
-                      mounted={mounted}
-                      onSelect={() => onSelect(recent.url, cleanSourceName(recent.name))}
-                      onOpenDetail={() => onOpenDetail(recentToSource(recent), 'recents')}
-                    />
-                  ))}
-                </div>
-              </section>
+            {/* Up Next rail — the hero item stays out so nothing repeats */}
+            {upNext.length > 0 && (
+              <ShelfSection
+                color="var(--accent)"
+                title="Up Next"
+                count={upNext.length}
+                arrows
+                action={onClearRecents ? {
+                  label: confirmClearRecents ? 'Tap again to clear' : 'Clear history',
+                  onClick: handleClearRecents,
+                } : undefined}
+              >
+                {upNext.map((recent, i) => (
+                  <UpNextCard
+                    key={recent.url}
+                    recent={recent}
+                    index={i}
+                    mounted={mounted}
+                    onSelect={() => onSelect(recent.url, cleanSourceName(recent.name))}
+                    onOpenDetail={() => onOpenDetail(recentToSource(recent), 'recents')}
+                  />
+                ))}
+              </ShelfSection>
             )}
 
             {/* My Sites shelf — user-added websites (hidden until at least one is saved) */}
             {visibleSites.length > 0 && (
-              <section className="mt-8" aria-label="My Sites">
-                <SectionHeader
-                  color={TAB_META.mysites.color}
-                  title="My Sites"
-                  count={visibleSites.length}
-                  action={{ label: 'See all', onClick: () => onOpenTab('mysites') }}
-                />
-                <div className="shelf no-scrollbar">
-                  {visibleSites.map((site, i) => {
-                    const siteSource = customSiteToSource(site)
-                    return (
-                      <PosterCard
-                        key={site.id}
-                        source={siteSource}
-                        index={i}
-                        onOpen={() => onOpenDetail(siteSource, 'mysites')}
-                      />
-                    )
-                  })}
-                </div>
-              </section>
+              <ShelfSection
+                color={TAB_META.mysites.color}
+                title="My Sites"
+                count={visibleSites.length}
+                grid
+                action={{ label: 'See all', onClick: () => onOpenTab('mysites') }}
+              >
+                {visibleSites.map((site, i) => {
+                  const siteSource = customSiteToSource(site)
+                  return (
+                    <PosterCard
+                      key={site.id}
+                      source={siteSource}
+                      index={i}
+                      onOpen={() => onOpenDetail(siteSource, 'mysites')}
+                    />
+                  )
+                })}
+              </ShelfSection>
             )}
 
             {/* Bookmarks shelf */}
-            <section className="mt-8" aria-label="Bookmarks">
-              <SectionHeader
-                color={TAB_META.bookmarks.color}
-                title="Bookmarks"
-                count={bookmarks.length}
-                action={bookmarks.length > 0 ? { label: 'See all', onClick: () => onOpenTab('bookmarks') } : undefined}
-              />
-              {bookmarks.length > 0 ? (
-                <div className="shelf no-scrollbar">
-                  {bookmarks.map((b, i) => (
-                    <PosterCard
-                      key={`${b.url}:${i}`}
-                      source={bookmarkToSource(b)}
-                      index={i}
-                      onOpen={() => onOpenDetail(bookmarkToSource(b), 'bookmarks')}
-                    />
-                  ))}
-                </div>
-              ) : loading ? (
-                <ShelfSkeleton />
-              ) : (
-                <div className="glass-row flex items-center gap-3 rounded-[20px] px-4 py-3.5">
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] text-white"
-                    style={{ background: TAB_META.bookmarks.color }}
-                  >
-                    <Icon icon={Bookmark} size="md" />
-                  </span>
-                  <p className="text-[13px] leading-snug text-white/55">
-                    No bookmarks yet — open any source and tap <span className="font-semibold text-white/85">Save</span> to pin it here.
-                  </p>
-                </div>
-              )}
-            </section>
+            <ShelfSection
+              color={TAB_META.bookmarks.color}
+              title="Bookmarks"
+              count={bookmarks.length}
+              grid
+              action={bookmarks.length > 0 ? { label: 'See all', onClick: () => onOpenTab('bookmarks') } : undefined}
+              empty={
+                bookmarks.length > 0 ? undefined : loading ? (
+                  <ShelfSkeleton />
+                ) : (
+                  <div className="glass-row flex items-center gap-3 rounded-[20px] px-4 py-3.5">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] text-white"
+                      style={{ background: TAB_META.bookmarks.color }}
+                    >
+                      <Icon icon={Bookmark} size="md" />
+                    </span>
+                    <p className="text-[13px] leading-snug text-white/55">
+                      No bookmarks yet — open any source and tap <span className="font-semibold text-white/85">Save</span> to pin it here.
+                    </p>
+                  </div>
+                )
+              }
+            >
+              {bookmarks.map((b, i) => (
+                <PosterCard
+                  key={`${b.url}:${i}`}
+                  source={bookmarkToSource(b)}
+                  index={i}
+                  onOpen={() => onOpenDetail(bookmarkToSource(b), 'bookmarks')}
+                />
+              ))}
+            </ShelfSection>
 
             {/* Source shelves */}
             {!loading && totalSources === 0 ? (
@@ -1029,49 +1231,41 @@ export default function HomeScreen({
                 const meta = TAB_META[tab]
                 if (!loading && list.length === 0) return null
                 return (
-                  <section key={tab} className="mt-8" aria-label={`${meta.label} sources`}>
-                    <SectionHeader
-                      color={meta.color}
-                      title={meta.label}
-                      count={list.length}
-                      action={{ label: 'See all', onClick: () => onOpenTab(tab) }}
-                    />
-                    {loading && list.length === 0 ? (
-                      <ShelfSkeleton />
-                    ) : (
-                      <div className="shelf no-scrollbar">
-                        {list.slice(0, SHELF_SIZE).map((source, i) => (
-                          <PosterCard
-                            key={`${getValidSourceUrl(source) || source.name}:${i}`}
-                            source={source}
-                            index={i}
-                            onOpen={() => onOpenDetail(source, tab)}
-                          />
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => onOpenTab(tab)}
-                          aria-label={`See all ${meta.label} sources`}
-                          className="press glass-panel tv-group flex aspect-[2/3] w-[132px] shrink-0 flex-col items-center justify-center gap-2.5 rounded-[18px] text-white/60 hover:text-white md:w-[156px]"
-                        >
-                          <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06]">
-                            <Icon icon={ChevronRight} size="md" />
-                          </span>
-                          <span className="text-[12px] font-medium">See all</span>
-                        </button>
-                      </div>
-                    )}
-                  </section>
+                  <ShelfSection
+                    key={tab}
+                    color={meta.color}
+                    title={meta.label}
+                    ariaLabel={`${meta.label} sources`}
+                    count={list.length}
+                    grid
+                    action={{ label: 'See all', onClick: () => onOpenTab(tab) }}
+                    empty={loading && list.length === 0 ? <ShelfSkeleton /> : undefined}
+                  >
+                    {list.slice(0, SHELF_SIZE).map((source, i) => (
+                      <PosterCard
+                        key={`${getValidSourceUrl(source) || source.name}:${i}`}
+                        source={source}
+                        index={i}
+                        onOpen={() => onOpenDetail(source, tab)}
+                      />
+                    ))}
+                  </ShelfSection>
                 )
               })
             )}
 
             {/* Footer */}
-            <footer className="mt-10 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-5">
-              <p className="text-[12px] text-white/30">Perry Hub · By Kuro</p>
-              <p className="text-[10.5px] text-white/30" style={{ fontFamily: mono }}>
-                M:{mangaSources.length} · A:{animeSources.length} · Alt:{altSources.length}
-                {visibleSites.length > 0 ? ` · Mine:${visibleSites.length}` : ''}
+            <footer className="mt-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/[0.07] pt-5">
+              <p className="text-[12px] text-white/45">Perry Hub · By Kuro</p>
+              <p className="flex items-center gap-2 text-[11.5px] text-white/45">
+                <span>{loading ? 'Loading sources…' : `${totalSources} sources`}</span>
+                <span aria-hidden="true" className="text-white/20">·</span>
+                <span
+                  className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-white/50"
+                  style={{ fontFamily: mono }}
+                >
+                  v{version}
+                </span>
               </p>
             </footer>
           </>

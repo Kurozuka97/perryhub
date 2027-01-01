@@ -262,6 +262,40 @@ body {
   margin-left: -20px;
   margin-right: -20px;
 }
+/* Edge fades appear only while more cards sit off-screen. */
+.shelf.shelf-fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+}
+.shelf.shelf-fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+}
+.shelf.shelf-fade-left.shelf-fade-right {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 28px), transparent 100%);
+}
+/* Desktop: poster shelves become a six-column, two-row grid so all twelve
+   cards are visible at once (no See-all card, no arrow hopping). Short
+   landscape keeps the horizontal shelf from the compact layout. */
+@media (min-width: 768px) and (min-height: 541px) {
+  .shelf.home-shelf-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 18px 16px;
+    overflow: visible;
+    padding: 6px 0 0;
+    margin: 0;
+    scroll-snap-type: none;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  .shelf.home-shelf-grid > * {
+    width: auto;
+    min-width: 0;
+    scroll-snap-align: none;
+  }
+}
 @media (min-width: 768px) {
   .shelf {
     gap: 18px;
@@ -295,9 +329,50 @@ body {
 }
 
 .touch-dock {
-  padding-left: max(0.75rem, env(safe-area-inset-left));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
   padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+/* Portrait dock: a floating glass capsule with a curved notch around a raised
+   Search button. The notch is cut out of the surface layer only, so the
+   buttons stay fully tappable and the cut reveals the page behind. */
+.touch-dock-shell {
+  position: relative;
+  padding-top: 1.25rem;
+}
+.touch-dock-surface {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1.25rem;
+  bottom: 0;
+  pointer-events: none;
+  border-radius: 1.625rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  -webkit-mask-image: radial-gradient(circle at 50% 0, transparent 35px, #000 38.5px);
+  mask-image: radial-gradient(circle at 50% 0, transparent 35px, #000 38.5px);
+}
+.touch-dock-row {
+  min-height: 64px;
+}
+.touch-dock-gap {
+  flex: 0 0 76px;
+  width: 76px;
+}
+.touch-dock-fab {
+  left: 50%;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 @media (max-width: 767px) {
@@ -343,7 +418,11 @@ body {
     padding: 0;
   }
   .touch-dock nav { max-width: 650px; }
-  .touch-dock-row { gap: 2px; padding: 0 4px; }
+  .touch-dock-shell { padding-top: 0; }
+  .touch-dock-surface,
+  .touch-dock-gap,
+  .touch-dock-fab { display: none; }
+  .touch-dock-row { min-height: 44px; gap: 2px; padding: 0 4px; }
   .touch-dock-item { min-height: 44px; flex-direction: row; gap: 2px; }
   .touch-dock-item svg { width: 16px; height: 16px; }
 
@@ -549,4 +628,71 @@ iframe { border: none; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* 320px-class portrait phones keep six 44px tap targets by trading the raised
+   Search shortcut for a flat capsule (the pinned search bar is right above). */
+@media (max-width: 350px) and (orientation: portrait) {
+  .touch-dock-shell { padding-top: 0; }
+  .touch-dock-surface {
+    top: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .touch-dock-row { min-height: 68px; gap: 2px; padding: 6px; }
+  .touch-dock-gap,
+  .touch-dock-fab { display: none; }
+}
+
+/* Short landscape: the Home hero collapses to a slim horizontal banner and the
+   fresh-user tiles tighten to three across. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .home-hero {
+    margin-top: 10px;
+    border-radius: 22px;
+  }
+  .home-hero .cover-field {
+    aspect-ratio: auto;
+    height: 112px;
+  }
+  .home-hero .home-hero-shade {
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.45) 58%, rgba(0, 0, 0, 0.15));
+  }
+  .home-hero .home-hero-content {
+    inset: 0 auto 0 0;
+    display: flex;
+    max-width: 62%;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 12px 18px;
+  }
+  .home-hero .home-hero-eyebrow { font-size: 11px; }
+  .home-hero .home-hero-title { margin-top: 2px; font-size: 20px; }
+  .home-hero .home-hero-meta { margin-top: 4px; font-size: 10px; }
+  .home-hero .home-hero-note { display: none; }
+  .home-hero .home-hero-continue {
+    top: 50%;
+    right: 18px;
+    bottom: auto;
+    min-height: 44px;
+    margin-top: -22px;
+    padding: 0 16px 0 13px;
+    font-size: 12.5px;
+  }
+
+  .home-quick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .home-quick-tile {
+    min-height: 54px;
+    padding: 9px 11px;
+    gap: 8px;
+    border-radius: 16px;
+  }
+  .home-quick-icon { width: 30px; height: 30px; border-radius: 9px; }
+  .home-quick-label { font-size: 12.5px; }
+  .home-quick-sub { font-size: 10px; }
 }
