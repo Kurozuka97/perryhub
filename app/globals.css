@@ -253,23 +253,6 @@ body {
   --home-gutter: 1rem;
   padding-inline: var(--home-gutter);
 }
-/* Let the accent wash dissolve into the canvas on every edge. */
-.home-heading::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  max-width: 72rem;
-  margin-inline: auto;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 62% 116% at 32% 37%,
-    rgb(var(--accent-rgb) / 0.18),
-    rgb(var(--accent-rgb) / 0.07) 48%,
-    transparent 88%
-  );
-  -webkit-mask-image: radial-gradient(ellipse closest-side at 50% 45%, #000 30%, transparent);
-  mask-image: radial-gradient(ellipse closest-side at 50% 45%, #000 30%, transparent);
-}
 .shelf {
   display: flex;
   gap: 14px;
