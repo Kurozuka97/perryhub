@@ -183,19 +183,21 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
             }}
           />
         )}
-        <span className={`relative transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
-          {item.key === 'home' ? (
-            <Icon icon={House} size="lg" fill="currentColor" />
-          ) : (
-            <TabGlyph tab={item.key} size={22} filled={highlighted} />
-          )}
-        </span>
-        <span
-          className={`relative whitespace-nowrap text-[10px] leading-none tracking-[-0.01em] transition-colors ${
-            highlighted ? 'font-semibold text-[#F5F5F7]' : 'font-medium text-white/45'
-          }`}
-        >
-          {item.label}
+        <span className="touch-dock-label relative">
+          <span className={`transition-colors ${highlighted ? 'text-accent' : 'text-white/55'}`}>
+            {item.key === 'home' ? (
+              <Icon icon={House} size="lg" fill="currentColor" />
+            ) : (
+              <TabGlyph tab={item.key} size={22} filled={highlighted} />
+            )}
+          </span>
+          <span
+            className={`whitespace-nowrap text-[10px] leading-none tracking-[-0.01em] transition-colors ${
+              highlighted ? 'font-semibold text-[#F5F5F7]' : 'font-medium text-white/45'
+            }`}
+          >
+            {item.label}
+          </span>
         </span>
       </motion.button>
     )

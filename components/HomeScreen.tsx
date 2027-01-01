@@ -854,7 +854,7 @@ export default function HomeScreen({
         onScroll={handleScroll}
         data-library-scroller
         {...pull.handlers}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none overscroll-y-contain"
       >
         <PullIndicator pull={pull.pull} refreshing={pull.refreshing} />
 
@@ -873,7 +873,7 @@ export default function HomeScreen({
           </div>
         )}
 
-        <div className="dock-content mx-auto w-full max-w-6xl px-4 md:px-8">
+        <div className="home-content dock-content mx-auto w-full max-w-6xl">
         {searching ? (
           /* ── Global search results ─────────────────────────────────────── */
           <div className="pt-4">
@@ -882,7 +882,7 @@ export default function HomeScreen({
             </p>
 
             <div
-              className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0"
+              className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 md:mx-0 md:px-0"
               role="tablist"
               aria-label="Search filters"
             >
@@ -991,7 +991,7 @@ export default function HomeScreen({
             {/* Recent searches — revealed only while Search is focused */}
             {recentSearches.length > 0 && searchFocused && (
               <div
-                className="animate-rise mt-4 flex items-center gap-2 overflow-x-auto no-scrollbar"
+                className="animate-rise mt-4 flex items-center gap-2 overflow-x-auto overscroll-x-contain no-scrollbar"
                 aria-label="Recent searches"
               >
                 <span className="shrink-0 pl-1 text-[12px] font-medium text-white/40">Recent</span>

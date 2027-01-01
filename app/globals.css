@@ -248,7 +248,11 @@ body {
 }
 .tv-focus:active { transform: scale(0.985); }
 
-/* Streaming shelves. */
+/* Home shelves bleed into the content gutters, within the page's scrollport. */
+.home-content {
+  --home-gutter: 1rem;
+  padding-inline: var(--home-gutter);
+}
 .shelf {
   display: flex;
   gap: 14px;
@@ -257,10 +261,9 @@ body {
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: x proximity;
-  scroll-padding-left: 20px;
-  padding: 6px 20px 14px;
-  margin-left: -20px;
-  margin-right: -20px;
+  scroll-padding-inline: var(--home-gutter);
+  padding: 6px var(--home-gutter) 14px;
+  margin-inline: calc(-1 * var(--home-gutter));
 }
 /* Edge fades appear only while more cards sit off-screen. */
 .shelf.shelf-fade-right {
@@ -297,13 +300,9 @@ body {
   }
 }
 @media (min-width: 768px) {
+  .home-content { --home-gutter: 2rem; }
   .shelf {
     gap: 18px;
-    scroll-padding-left: 40px;
-    padding-left: 40px;
-    padding-right: 40px;
-    margin-left: -40px;
-    margin-right: -40px;
   }
 }
 .shelf > * { scroll-snap-align: start; flex: 0 0 auto; }
@@ -337,6 +336,10 @@ body {
 /* The floating capsule cradles Search and the selection circle wraps the
    icon and label without reaching the dock's outer edge. */
 .touch-dock-shell {
+  --dock-height: 68px;
+  --dock-radius: calc(var(--dock-height) / 2);
+  --dock-row-inset: 10px;
+  --dock-end-center: calc(var(--dock-radius) - var(--dock-row-inset));
   --dock-search-size: 52px;
   --dock-search-lift: 24px;
   --dock-search-center: calc(var(--dock-search-size) / 2 - var(--dock-search-lift));
@@ -352,7 +355,7 @@ body {
   top: var(--dock-search-lift);
   bottom: 0;
   pointer-events: none;
-  border-radius: 9999px;
+  border-radius: var(--dock-radius);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: var(--glass-strong);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
@@ -364,8 +367,8 @@ body {
   mask-image: radial-gradient(circle at 50% var(--dock-search-center), transparent var(--dock-notch-radius), #000 calc(var(--dock-notch-radius) + 1px));
 }
 .touch-dock-row {
-  min-height: 68px;
-  padding: 6px 10px;
+  min-height: var(--dock-height);
+  padding: 6px var(--dock-row-inset);
 }
 .touch-dock-selection {
   --dock-selection-size: clamp(56px, 15.4vw, 62px);
@@ -377,6 +380,27 @@ body {
 }
 .touch-dock-item {
   gap: 3px;
+}
+.touch-dock-label {
+  display: flex;
+  flex-direction: inherit;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+}
+/* Put the end selections on the same centers as the dock's rounded ends. */
+@media (orientation: portrait), (min-height: 541px) {
+  .touch-dock-item:is(:first-child, :last-child) .touch-dock-label {
+    width: calc(2 * var(--dock-end-center));
+  }
+  .touch-dock-item:first-child .touch-dock-label { align-self: flex-start; }
+  .touch-dock-item:last-child .touch-dock-label { align-self: flex-end; }
+  .touch-dock-item:first-child .touch-dock-selection {
+    inset-inline: calc(var(--dock-end-center) - var(--dock-selection-size) / 2) auto;
+  }
+  .touch-dock-item:last-child .touch-dock-selection {
+    inset-inline: auto calc(var(--dock-end-center) - var(--dock-selection-size) / 2);
+  }
 }
 .touch-dock-gap {
   flex: 0 0 var(--dock-search-size);
