@@ -152,7 +152,7 @@ function LibraryHeader({
   action?: React.ReactNode
 }) {
   return (
-    <header className="section-heading relative shrink-0 overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
+    <header className="section-heading relative shrink-0 overflow-hidden pb-3 pt-5 md:pt-8">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div
           className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"
@@ -163,20 +163,20 @@ function LibraryHeader({
           style={{ background: 'rgb(var(--accent-rgb) / 0.08)' }}
         />
       </div>
-      <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3">
+      <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3 px-4 md:px-8">
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-accent">Library</p>
-          <div className="mt-1 flex min-w-0 items-center gap-2.5">
+          <p className="mb-1.5 text-[13px] font-semibold leading-tight text-accent">Library</p>
+          <div className="flex min-w-0 items-center gap-2.5">
             <span
               aria-hidden="true"
               className="h-2.5 w-2.5 shrink-0 rounded-full"
               style={{ background: color, boxShadow: `0 0 10px ${color}66` }}
             />
-            <h1 className="truncate text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-[#F5F5F7] md:text-[44px]">
+            <h1 className="min-w-0 break-words text-[34px] font-semibold leading-[1.15] tracking-[-0.035em] text-[#F5F5F7] md:text-[44px]">
               {title}
             </h1>
             {typeof count === 'number' && (
-              <span className="pt-1 text-[13px] font-medium text-white/35" style={{ fontFamily: mono }}>
+              <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.05] px-2 py-0.5 text-[12px] font-medium leading-5 text-white/60" style={{ fontFamily: mono }}>
                 {count}
               </span>
             )}

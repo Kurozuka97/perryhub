@@ -337,14 +337,19 @@ body {
 /* The floating capsule cradles Search and the selection circle wraps the
    icon and label without reaching the dock's outer edge. */
 .touch-dock-shell {
+  --dock-search-size: 52px;
+  --dock-search-lift: 24px;
+  --dock-search-center: calc(var(--dock-search-size) / 2 - var(--dock-search-lift));
+  --dock-search-rim: 4px;
+  --dock-notch-radius: calc(var(--dock-search-size) / 2 + var(--dock-search-rim));
   position: relative;
-  padding-top: 1.25rem;
+  padding-top: var(--dock-search-lift);
 }
 .touch-dock-surface {
   position: absolute;
   left: 0;
   right: 0;
-  top: 1.25rem;
+  top: var(--dock-search-lift);
   bottom: 0;
   pointer-events: none;
   border-radius: 9999px;
@@ -355,34 +360,33 @@ body {
   box-shadow:
     0 18px 44px rgba(0, 0, 0, 0.52),
     inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  -webkit-mask-image: radial-gradient(circle at 50% 0, transparent 29px, #000 31px);
-  mask-image: radial-gradient(circle at 50% 0, transparent 29px, #000 31px);
+  -webkit-mask-image: radial-gradient(circle at 50% var(--dock-search-center), transparent var(--dock-notch-radius), #000 calc(var(--dock-notch-radius) + 1px));
+  mask-image: radial-gradient(circle at 50% var(--dock-search-center), transparent var(--dock-notch-radius), #000 calc(var(--dock-notch-radius) + 1px));
 }
 .touch-dock-row {
   min-height: 68px;
-  padding: 6px;
+  padding: 6px 10px;
 }
 .touch-dock-selection {
+  --dock-selection-size: clamp(56px, 15.4vw, 62px);
   inset: 0;
-  inset-inline: calc(50% - 24px);
-  width: 48px;
-  height: 48px;
+  inset-inline: calc(50% - var(--dock-selection-size) / 2);
+  width: var(--dock-selection-size);
+  height: var(--dock-selection-size);
   margin: auto;
 }
 .touch-dock-item {
-  gap: 2px;
-  padding-bottom: 4px;
+  gap: 3px;
 }
-.touch-dock-item svg { width: 20px; height: 20px; }
 .touch-dock-gap {
-  flex: 0 0 60px;
+  flex: 0 0 var(--dock-search-size);
 }
 .touch-dock-fab {
   left: 50%;
   top: 0;
-  width: 52px;
-  height: 52px;
-  margin-left: -26px;
+  width: var(--dock-search-size);
+  height: var(--dock-search-size);
+  margin-left: calc(var(--dock-search-size) / -2);
   border: 1px solid rgba(255, 255, 255, 0.18);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -422,7 +426,7 @@ body {
   .touch-dock-gap,
   .touch-dock-fab { display: none; }
   .touch-dock-row { min-height: 44px; gap: 2px; padding: 0 4px; }
-  .touch-dock-item { min-height: 44px; flex-direction: row; padding-bottom: 0; }
+  .touch-dock-item { min-height: 44px; flex-direction: row; gap: 2px; }
   .touch-dock-selection { inset: 0; width: auto; height: auto; margin: 0; }
   .touch-dock-item svg { width: 16px; height: 16px; }
 
@@ -643,7 +647,7 @@ iframe { border: none; }
     -webkit-mask-image: none;
     mask-image: none;
   }
-  .touch-dock-row { min-height: 68px; gap: 2px; padding: 6px; }
+  .touch-dock-row { gap: 2px; }
   .touch-dock-gap,
   .touch-dock-fab { display: none; }
 }

@@ -176,10 +176,10 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
             aria-hidden="true"
             layoutId="mobile-dock-selection"
             transition={pillTransition}
-            className="touch-dock-selection absolute rounded-full border border-accent/35"
+            className="touch-dock-selection pointer-events-none absolute rounded-full border border-accent/45"
             style={{
-              background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.10))',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 22px rgb(var(--accent-rgb) / 0.18)',
+              background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.30), rgb(var(--accent-rgb) / 0.14))',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12), 0 3px 12px rgb(var(--accent-rgb) / 0.16)',
             }}
           />
         )}
@@ -231,7 +231,7 @@ export default function MobileTabBar({ activeKey, onNavigate }: Props) {
             style={{
               color: 'var(--accent-ink)',
               background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.98), rgb(var(--accent-rgb) / 0.86))',
-              boxShadow: '0 10px 24px rgb(var(--accent-rgb) / 0.38), inset 0 1px 0 rgba(255,255,255,0.34)',
+              boxShadow: '0 0 0 var(--dock-search-rim) var(--surface-solid), 0 5px 16px rgb(var(--accent-rgb) / 0.24), inset 0 1px 0 rgba(255,255,255,0.34)',
             }}
           >
             <Icon icon={Search} size="lg" strokeWidth={2.3} />
