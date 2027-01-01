@@ -757,20 +757,10 @@ export default function HomeScreen({
   ]
 
   const heading = (
-    <header className="section-heading relative overflow-hidden px-4 pb-2 pt-5 md:px-8 md:pt-8">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div
-          className="absolute -top-28 right-[-6%] h-72 w-72 rounded-full blur-[100px]"
-          style={{ background: 'rgb(var(--accent-rgb) / 0.16)' }}
-        />
-        <div
-          className="absolute right-36 top-4 h-44 w-44 rounded-full blur-[90px]"
-          style={{ background: 'rgb(var(--accent-rgb) / 0.08)' }}
-        />
-      </div>
+    <header className="section-heading home-heading relative px-4 pb-2 pt-5 md:px-8 md:pt-8">
       <div className="relative mx-auto flex w-full max-w-6xl items-end justify-between gap-3">
         <div className="home-heading-title min-w-0">
-          <p className="text-[13px] font-medium text-white/45">
+          <p className="text-[13px] font-medium text-white/60">
             {greeting}{who ? `, ${who}` : ''}
           </p>
           <h1 className="mt-1 text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-[#F5F5F7] md:text-[44px]">
